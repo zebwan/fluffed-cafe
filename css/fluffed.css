@@ -174,3 +174,26 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
 /* footer bottom row: cream on sky reads poorly, use navy (template: yellow on brown) */
 [data-framer-name="left item"] a, [data-framer-name="center item"] a, [data-framer-name="right item"] a { color: var(--fl-navy) !important; }
 [data-framer-name="center item"] .framer-1mc8rqf { background-color: var(--fl-navy) !important; }
+
+/* legibility: after the recolour the page is light sky, so a few light-on-light pairings switch to navy
+   (measured with _teardown/tools/contrast.py; the rest are fixed per element in build/home_page.py) */
+.framer-1i7a40g, .framer-1i7a40g *,
+[data-framer-name="Location and Time"], [data-framer-name="Location and Time"] *,
+.framer-r2xb39, .framer-r2xb39 *,
+.framer-v-16zzu9g .framer-qlme22 .framer-text, .framer-v-8lm4mz .framer-qlme22 .framer-text,
+.framer-v-136k2ae .framer-1wbif3e, .framer-v-136k2ae .framer-1wbif3e .framer-text {
+  --framer-text-color: #2d497c !important; color: #2d497c !important;
+}
+[data-framer-name="Scroll Down"] [style*="background-color"] { background-color: #2d497c !important; }
+.framer-1xkl7xj, .framer-1xkl7xj * { background-image: none !important; -webkit-text-fill-color: #fbf5e8 !important; color: #fbf5e8 !important; }
+/* tablet hero uses the portrait photo, where cream reads better than navy */
+@media (min-width: 810px) and (max-width: 1439.98px) {
+  .framer-1i7a40g, .framer-1i7a40g *, [data-framer-name="Location and Time"], [data-framer-name="Location and Time"] *,
+  .framer-r2xb39, .framer-r2xb39 * { --framer-text-color: #fbf5e8 !important; color: #fbf5e8 !important; }
+  [data-framer-name="Scroll Down"] [style*="background-color"] { background-color: #fbf5e8 !important; }
+}
+
+/* journal cards: a 4:5 photo in the free space between the post list and the big word */
+.fl-jphoto { position: relative; flex: 1 1 0; min-height: 0; width: 100%; margin: 16px 0; }
+.fl-jphoto img { position: absolute; inset: 0; margin: auto; display: block; width: auto; height: auto;
+  max-width: 100%; max-height: 100%; border-radius: 12px; }
