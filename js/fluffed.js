@@ -72,7 +72,11 @@
     lenis.on('scroll', function () { window.dispatchEvent(new CustomEvent('fl-scroll')); });
   }
   function scrollToHash(hash) {
-    var t = hash && document.getElementById(decodeURIComponent(hash.replace('#', '')));
+    if (!hash || hash === '#') return false;
+    var id = decodeURIComponent(hash.replace('#', ''));
+    // each breakpoint variant repeats its section ids, so aim at the copy that is actually on screen
+    var all = $$('[id]').filter(function (e) { return e.id === id; });
+    var t = all.filter(function (e) { return e.getBoundingClientRect().height > 0; })[0] || all[0];
     if (!t) return false;
     var off = parseInt(getComputedStyle(t).scrollMarginTop) || 0;
     if (lenis) lenis.scrollTo(t, { offset: -off }); else t.scrollIntoView({ behavior: 'smooth' });
@@ -582,87 +586,67 @@
     });
   }
 
-  /* ------------------------------------------------------------ order: cart, order sheet, checkout, WhatsApp */
+  /* ------------------------------------------------------------ order: CTAs to the form, menu popup, Google Sheet, WhatsApp */
   var CAKES = {}; (F.cakes || []).forEach(function (c) { CAKES[c.slug] = c; });
-  var SIZES = [['slice', 'a slice', 'slice'], ['w75', '7.5" whole', 'serves 6 to 8'], ['w10', '10" whole', 'serves 10 to 15']];
-  var KEY = 'fluffed-order-v1';
-  var cart = [];
-  try { cart = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { cart = []; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} renderCart(); }
+  var SIZES = [['slice', 'a slice', 'slice', 'Slice'], ['w75', '7.5" whole', 'serves 6 to 8', '7.5" whole'], ['w10', '10" whole', 'serves 10 to 15', '10" whole']];
+  var KEY = 'fl-pick-v2'; // a cake picked on another page, carried over to the form on the home page
   function money(n) { return 'RM' + n.toFixed(0); }
-  function total() { return cart.reduce(function (s, it) { var c = CAKES[it.slug]; return s + (c ? c[it.size] * it.qty : 0); }, 0); }
-  function count() { return cart.reduce(function (s, it) { return s + it.qty; }, 0); }
-  function add(slug, size, qty) {
-    var f = cart.filter(function (it) { return it.slug === slug && it.size === size; })[0];
-    if (f) f.qty += qty; else cart.push({ slug: slug, size: size, qty: qty });
-    save();
-  }
-  function sizeLabel(k) { return SIZES.filter(function (s) { return s[0] === k; })[0][1]; }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
+  function size(k) { return SIZES.filter(function (s) { return s[0] === k; })[0] || null; }
+  function sizeLabel(k) { var s = size(k); return s ? s[1] : ''; }
+  function homeUrl() { return F.page === 'home' ? '' : BASE + 'index.html'; }
+  function forms() { return $$('[data-order-form]'); }
+  function liveForm() { return forms().filter(function (f) { return f.getClientRects().length > 0; })[0] || forms()[0]; }
 
-  var sheet = null;
-  function buildSheet() {
-    sheet = document.createElement('div');
-    sheet.className = 'fl-sheet';
-    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-hidden', 'true');
-    sheet.innerHTML = '<div class="fl-sheet-scrim" data-close></div>' +
-      '<div class="fl-sheet-card" data-lenis-prevent>' +
-      '<button class="fl-sheet-x" type="button" data-close aria-label="Close">×</button>' +
-      '<div class="fl-sheet-media"><img alt=""></div>' +
-      '<div class="fl-sheet-body">' +
-      '<div class="fl-sheet-tags"></div>' +
-      '<h3 class="fl-sheet-title"></h3>' +
-      '<p class="fl-sheet-about"></p>' +
-      '<p class="fl-sheet-layers"></p>' +
-      '<div class="fl-sheet-label">pick a size</div>' +
-      '<div class="fl-sheet-sizes" role="radiogroup"></div>' +
-      '<div class="fl-sheet-row"><div class="fl-qty"><button type="button" data-q="-1" aria-label="Less">–</button><span>1</span><button type="button" data-q="1" aria-label="More">+</button></div>' +
-      '<button type="button" class="fl-btn fl-sheet-add"><span class="fl-btn-face">add to order</span></button></div>' +
-      '</div></div>';
-    document.body.appendChild(sheet);
-    sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
-  }
-  var cur = null;
-  function openSheet(slug, size) {
-    var c = CAKES[slug]; if (!c) return;
-    if (!sheet) buildSheet();
-    cur = { slug: slug, size: size || 'w75', qty: 1 };
-    sheet.querySelector('.fl-sheet-media img').src = BASE + (c.cut);
-    sheet.querySelector('.fl-sheet-media img').alt = c.name;
-    sheet.querySelector('.fl-sheet-title').textContent = c.name;
-    sheet.querySelector('.fl-sheet-about').textContent = c.about;
-    sheet.querySelector('.fl-sheet-layers').textContent = c.layers;
-    sheet.querySelector('.fl-sheet-tags').innerHTML = c.tags.map(function (t) { return '<span>' + t + '</span>'; }).join('');
-    var sz = sheet.querySelector('.fl-sheet-sizes');
-    sz.innerHTML = SIZES.map(function (s) { return '<button type="button" role="radio" data-size="' + s[0] + '"><b>' + s[1] + '</b><i>' + money(c[s[0]]) + '</i><small>' + s[2] + '</small></button>'; }).join('');
-    function paint() {
-      $$('[data-size]', sz).forEach(function (b) { var on = b.getAttribute('data-size') === cur.size; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
-      sheet.querySelector('.fl-qty span').textContent = cur.qty;
-      sheet.querySelector('.fl-sheet-add .fl-btn-face').textContent = 'add to order · ' + money(c[cur.size] * cur.qty);
+  // every order CTA (cake cards, "order now", menu rows) goes straight to the form with that cake picked
+  function goOrder(slug, sz) {
+    if (forms().length) {
+      pick(slug, sz);
+      scrollToHash('#location');
+      history.replaceState(null, '', '#location');
+    } else {
+      try { localStorage.setItem(KEY, JSON.stringify({ slug: slug, size: sz || '' })); } catch (e) {}
+      location.href = homeUrl() + '#location';
     }
-    sz.onclick = function (e) { var b = e.target.closest('[data-size]'); if (b) { cur.size = b.getAttribute('data-size'); paint(); } };
-    sheet.querySelector('.fl-qty').onclick = function (e) { var b = e.target.closest('[data-q]'); if (b) { cur.qty = clamp(cur.qty + +b.getAttribute('data-q'), 1, 20); paint(); } };
-    sheet.querySelector('.fl-sheet-add').onclick = function () {
-      add(cur.slug, cur.size, cur.qty); closeSheet(); toast(cur.qty + ' × ' + c.name + ' (' + sizeLabel(cur.size) + ') added');
-    };
-    paint();
-    sheet.classList.add('is-open'); sheet.setAttribute('aria-hidden', 'false');
+  }
+
+  // "see menu": the cake catalogue in a popup, closes back to the form
+  var menuEl = null, menuFrom = null;
+  function buildMenu() {
+    menuEl = document.createElement('div');
+    menuEl.className = 'fl-sheet fl-sheet--menu';
+    menuEl.setAttribute('role', 'dialog'); menuEl.setAttribute('aria-modal', 'true'); menuEl.setAttribute('aria-hidden', 'true');
+    menuEl.setAttribute('aria-label', 'Cake menu');
+    menuEl.innerHTML = '<div class="fl-sheet-scrim" data-close></div>' +
+      '<div class="fl-sheet-card">' +
+      '<div class="fl-sheet-head"><span>cake menu</span><button class="fl-sheet-x" type="button" data-close aria-label="Close menu">×</button></div>' +
+      '<div class="fl-menu-pages" data-lenis-prevent tabindex="0">' +
+      (F.menu || []).map(function (src, i) { return '<img src="' + BASE + src + '" width="1191" height="1684" loading="' + (i < 2 ? 'eager' : 'lazy') + '" decoding="async" alt="Cake menu, page ' + (i + 1) + '">'; }).join('') +
+      '</div></div>';
+    document.body.appendChild(menuEl);
+    menuEl.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeMenu(); });
+  }
+  function openMenu(from) {
+    if (!menuEl) buildMenu();
+    menuFrom = from || null;
+    menuEl.classList.add('is-open'); menuEl.setAttribute('aria-hidden', 'false');
     if (lenis) lenis.stop();
-    setTimeout(function () { var b = sheet.querySelector('.fl-sheet-add'); b && b.focus({ preventScroll: true }); }, 50);
+    setTimeout(function () { var x = menuEl.querySelector('.fl-sheet-x'); x && x.focus({ preventScroll: true }); }, 50);
   }
-  function closeSheet() { if (!sheet || !sheet.classList.contains('is-open')) return; sheet.classList.remove('is-open'); sheet.setAttribute('aria-hidden', 'true'); if (lenis) lenis.start(); }
-  var toastEl = null, toastT = 0;
-  function toast(msg) {
-    if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'fl-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
-    toastEl.innerHTML = '<span>' + msg + '</span><a href="' + (F.page === 'home' ? '' : BASE + 'index.html') + '#location">view order</a>';
-    toastEl.classList.add('is-on'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('is-on'); }, 3800);
+  function closeMenu() {
+    if (!menuEl || !menuEl.classList.contains('is-open')) return;
+    menuEl.classList.remove('is-open'); menuEl.setAttribute('aria-hidden', 'true');
+    if (lenis) lenis.start();
+    if (menuFrom) menuFrom.focus({ preventScroll: true });
   }
-  // cart chip next to the menu toggle (same 40px tile as the toggle)
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+
+  // order chip next to the menu toggle (same 40px tile as the toggle); shows once a cake is picked
   var chips = [];
   function initChip() {
     $$('[data-framer-name="desktop_closed"], [data-framer-name="mobile_closed"]').forEach(function (m) {
       var chip = document.createElement('a');
-      chip.className = 'fl-chip'; chip.href = (F.page === 'home' ? '' : BASE + 'index.html') + '#location';
+      chip.className = 'fl-chip'; chip.href = homeUrl() + '#location';
       chip.innerHTML = '<span>order</span><b>0</b>';
       chip.setAttribute('aria-label', 'Your order');
       // absolutely placed beside the toggle so it never moves the template's layout
@@ -671,74 +655,138 @@
       chips.push(chip);
     });
   }
-  function renderCart() {
-    var n = count();
+  function renderChips() {
+    var f = liveForm(), n = f && CAKES[vals(f).cake] && !f.classList.contains('fl-sent') ? 1 : 0;
     chips.forEach(function (c) { c.querySelector('b').textContent = n; c.classList.toggle('is-on', n > 0); });
-    $$('[data-order-summary]').forEach(function (box) {
-      if (!cart.length) {
-        box.innerHTML = '<div class="fl-order-empty"><p>No cakes yet.</p><a href="' + (F.page === 'home' ? '' : BASE + 'index.html') + '#gridmenu">pick a cake from the menu</a></div>';
-      } else {
-        box.innerHTML = '<div class="fl-order-list">' + cart.map(function (it, i) {
-          var c = CAKES[it.slug]; if (!c) return '';
-          return '<div class="fl-order-row"><span class="fl-order-name">' + it.qty + ' × ' + c.name + '<small>' + sizeLabel(it.size) + '</small></span>' +
-            '<span class="fl-order-price">' + money(c[it.size] * it.qty) + '</span>' +
-            '<button type="button" class="fl-order-rm" data-rm="' + i + '" aria-label="Remove ' + c.name + '">×</button></div>';
-        }).join('') + '</div>' +
-          '<div class="fl-order-total"><span>total</span><b>' + money(total()) + '</b></div>' +
-          '<div class="fl-qr"><div class="fl-qr-box" aria-label="Payment QR placeholder"><span>DuitNow QR</span><small>placeholder</small></div>' +
-          '<p>Scan to pay <b>' + money(total()) + '</b>, then send the order on WhatsApp with your payment receipt.</p></div>';
-      }
-    });
-    $$('[data-order-form]').forEach(validate);
   }
   document.addEventListener('click', function (e) {
-    var rm = e.target.closest && e.target.closest('[data-rm]');
-    if (rm) { cart.splice(+rm.getAttribute('data-rm'), 1); save(); return; }
     var o = e.target.closest && e.target.closest('[data-order]');
-    if (o) { e.preventDefault(); openSheet(o.getAttribute('data-order'), o.getAttribute('data-size') || undefined); }
+    if (o) { e.preventDefault(); goOrder(o.getAttribute('data-order'), o.getAttribute('data-size') || ''); return; }
+    var m = e.target.closest && e.target.closest('[data-menu-open]');
+    if (m) { e.preventDefault(); openMenu(m); }
   });
   document.addEventListener('keydown', function (e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-order][role="button"]:not(a)')) { e.preventDefault(); e.target.click(); }
   });
+
+  // ---- the form
   var BTN = { D: 'framer-v-r9l9dc', I: 'framer-v-inkc0h' };
-  function fields(form) {
+  function vals(form) {
     var v = function (n) { var i = form.querySelector('[name="' + n + '"]'); return i ? i.value.trim() : ''; };
-    return { name: v('name'), phone: v('phone'), date: v('date'), time: v('time') };
+    return { name: v('name'), phone: v('phone'), cake: v('cake'), size: v('size'), handover: v('handover'), extras: v('extras') || 'None',
+      note: v('note'), comment: v('comment'), website: v('website') };
+  }
+  function complete(f) { return !!(f.name && f.phone.replace(/\D/g, '').length >= 9 && CAKES[f.cake] && size(f.size) && f.handover); }
+  function pick(slug, sz) {
+    forms().forEach(function (form) {
+      if (form.classList.contains('fl-sent')) resetForm(form);
+      var c = form.querySelector('[name="cake"]'), s = form.querySelector('[name="size"]');
+      if (c) c.value = slug;
+      if (s && sz) s.value = sz;
+      paintForm(form);
+    });
+    renderChips();
+  }
+  function btnLabel(form, text) {
+    var btn = form.querySelector('button[type="submit"]');
+    var lbl = btn && (btn.querySelector('[data-btn-label] p, [data-btn-label] h6, [data-btn-label] h5') || btn.querySelector('p, h6'));
+    if (lbl) lbl.textContent = text;
   }
   function validate(form) {
-    var f = fields(form), ok = cart.length > 0 && f.name && f.phone.replace(/\D/g, '').length >= 9 && f.date && f.time;
+    var f = vals(form), ok = complete(f);
     var btn = form.querySelector('button[type="submit"]'); if (!btn) return ok;
-    btn.classList.toggle(BTN.I, !ok);
-    btn.setAttribute('data-framer-name', ok ? 'Default' : 'Incomplete');
-    btn.classList.toggle('fl-ready', ok);
-    var lbl = btn.querySelector('[data-btn-label] p, [data-btn-label] h6, [data-btn-label] h5') || btn.querySelector('p, h6');
-    if (lbl) lbl.textContent = !cart.length ? 'Add a cake to your order' : ok ? 'Send order on WhatsApp' : 'Fill out the form';
-    btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
+    var busy = form.classList.contains('is-busy');
+    btn.classList.toggle(BTN.I, !ok || busy);
+    btn.setAttribute('data-framer-name', ok && !busy ? 'Default' : 'Incomplete');
+    btn.classList.toggle('fl-ready', ok && !busy);
+    btnLabel(form, busy ? 'Sending your order…' : !CAKES[f.cake] ? 'Pick a cake' : ok ? (F.orderUrl ? 'Place order' : 'Send order on WhatsApp') : 'Fill out the form');
+    btn.setAttribute('aria-disabled', ok && !busy ? 'false' : 'true');
     return ok;
   }
-  function message(form) {
-    var f = fields(form), lines = ['Hi Fluffed! I’d like to order:', ''];
-    cart.forEach(function (it) { var c = CAKES[it.slug]; lines.push('• ' + it.qty + ' × ' + c.name + ' (' + sizeLabel(it.size) + ') ' + money(c[it.size] * it.qty)); });
-    lines.push('', 'Total: ' + money(total()), '', 'Name: ' + f.name, 'Phone: ' + f.phone, 'Pickup: ' + f.date + ' at ' + f.time, '', 'I’ve paid with the QR. Payment receipt attached.');
-    return lines.join('\n');
+  function qrBlock(price, text) {
+    return '<div class="fl-qr"><div class="fl-qr-box" aria-label="Payment QR placeholder"><span>DuitNow QR</span><small>placeholder</small></div><p>' + text + '</p></div>';
+  }
+  function paintForm(form) {
+    var f = vals(form), c = CAKES[f.cake];
+    var s = form.querySelector('[name="size"]');
+    if (s) $$('option', s).forEach(function (o) { if (o.value) o.textContent = sizeLabel(o.value) + (c ? ' · ' + money(c[o.value]) : ''); });
+    $$('select', form).forEach(function (el) { el.classList.toggle('is-empty', !el.value); });
+    var box = form.querySelector('[data-order-summary]');
+    if (box && !form.classList.contains('fl-sent')) {
+      if (!c) box.innerHTML = '<div class="fl-order-empty"><p>No cake picked yet.</p><button type="button" data-menu-open>see menu</button></div>';
+      else box.innerHTML = '<div class="fl-order-list"><div class="fl-order-row is-single"><span class="fl-order-name">' + esc(c.name) +
+        '<small>' + (f.size ? sizeLabel(f.size) : 'pick a size') + '</small></span><span class="fl-order-price">' + (f.size ? money(c[f.size]) : '') + '</span></div></div>';
+    }
+    validate(form);
+  }
+  function waOrder(f) {
+    var c = CAKES[f.cake];
+    return ['Hi! I’d like to order a cake:', '', 'Cake: ' + c.name, 'Size: ' + sizeLabel(f.size) + ' (' + money(c[f.size]) + ')',
+      'Delivery or self pickup: ' + f.handover, 'Candle / knife: ' + f.extras, 'Note on cake: ' + (f.note || '-'), 'Comment: ' + (f.comment || '-'),
+      '', 'Name: ' + f.name, 'Phone: ' + f.phone].join('\n');
+  }
+  function sent(form, no, f) {
+    var c = CAKES[f.cake], price = c[f.size];
+    var msg = 'Hi! Here’s my payment receipt for order #' + no + ' (' + c.name + ', ' + sizeLabel(f.size) + ', ' + money(price) + '). Name: ' + f.name + '.';
+    form.classList.add('fl-sent');
+    form.querySelector('[data-order-summary]').innerHTML =
+      '<div class="fl-order-done"><b>Order #' + no + ' received</b><p>Thanks, ' + esc(f.name) + '! ' + esc(c.name) + ', ' + sizeLabel(f.size) + '. We’ll WhatsApp you to confirm.</p></div>' +
+      qrBlock(price, 'Scan to pay <b>' + money(price) + '</b>, then send your payment receipt on WhatsApp.') +
+      '<div class="fl-order-actions"><a class="fl-btn fl-wa" href="https://wa.me/' + F.wa + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener"><span class="fl-btn-face">send receipt on WhatsApp</span></a>' +
+      '<button type="button" class="fl-order-again" data-again>order another cake</button></div>';
+    renderChips();
+  }
+  function failed(form, f) {
+    var box = form.querySelector('[data-order-summary]');
+    var note = document.createElement('div');
+    note.className = 'fl-order-error'; note.setAttribute('role', 'alert');
+    note.innerHTML = '<p>Your order didn’t go through. Check your connection and try again, or send it to us on WhatsApp.</p>' +
+      '<a href="https://wa.me/' + F.wa + '?text=' + encodeURIComponent(waOrder(f)) + '" target="_blank" rel="noopener">send on WhatsApp</a>';
+    var old = box.querySelector('.fl-order-error'); if (old) old.remove();
+    box.appendChild(note);
+  }
+  function resetForm(form) {
+    form.reset();
+    form.classList.remove('fl-sent');
+    paintForm(form);
+    renderChips();
+  }
+  function submitOrder(form) {
+    var f = vals(form), c = CAKES[f.cake];
+    if (!F.orderUrl) { window.open('https://wa.me/' + F.wa + '?text=' + encodeURIComponent(waOrder(f)), '_blank', 'noopener'); return; }
+    if (form.classList.contains('is-busy')) return;
+    form.classList.add('is-busy'); validate(form);
+    var body = new URLSearchParams({ name: f.name, phone: f.phone, cake: c.name, size: size(f.size)[3], price: String(c[f.size]),
+      handover: f.handover, extras: f.extras, note: f.note, comment: f.comment, website: f.website });
+    fetch(F.orderUrl, { method: 'POST', body: body })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'failed'); form.classList.remove('is-busy'); sent(form, j.order, f); })
+      .catch(function () { form.classList.remove('is-busy'); validate(form); failed(form, f); });
   }
   function initOrderForm() {
-    $$('[data-order-form]').forEach(function (form) {
-      var d = form.querySelector('[name="date"]');
-      if (d) { var t = new Date(); t.setDate(t.getDate() + 1); d.min = t.toISOString().slice(0, 10); }
-      form.addEventListener('input', function () { validate(form); });
-      form.addEventListener('change', function () { validate(form); });
+    forms().forEach(function (form) {
+      var redo = function (e) { if (e.target.name === 'cake' || e.target.name === 'size') paintForm(form); else validate(form); renderChips(); };
+      form.addEventListener('input', redo);
+      form.addEventListener('change', redo);
+      form.addEventListener('click', function (e) { if (e.target.closest('[data-again]')) { e.preventDefault(); resetForm(form); } });
       form.addEventListener('submit', function (e) {
         e.preventDefault();
+        if (form.classList.contains('fl-sent')) return;
         if (!validate(form)) {
-          var first = $$('input[required]', form).filter(function (i) { return !i.value.trim(); })[0];
-          if (!cart.length) { scrollToHash('#gridmenu'); } else if (first) first.focus();
+          var first = $$('input[required], select[required]', form).filter(function (i) {
+            return i.name === 'phone' ? i.value.replace(/\D/g, '').length < 9 : !i.value.trim();
+          })[0];
+          if (first) first.focus();
           return;
         }
-        var url = 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(message(form));
-        window.open(url, '_blank', 'noopener');
+        submitOrder(form);
       });
+      paintForm(form);
     });
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.removeItem(KEY); } catch (e) {}
+    if (saved && CAKES[saved.slug] && forms().length) pick(saved.slug, saved.size);
+    renderChips();
   }
 
   /* ------------------------------------------------------------ boot */
@@ -762,10 +810,14 @@
     initClock();
     initHovers();
     initOrderForm();
-    renderCart();
     if (document.readyState === 'complete') initPhysics(); else window.addEventListener('load', initPhysics);
     requestAnimationFrame(loop);
-    if (location.hash) setTimeout(function () { scrollToHash(location.hash); }, 300);
+    // arriving with a #hash (e.g. an order link from another page): wait until the page has its full height,
+    // or Lenis clamps the jump to its stale scroll limit and stays at the top
+    if (location.hash) {
+      var goHash = function () { setTimeout(function () { if (lenis && lenis.resize) lenis.resize(); scrollToHash(location.hash); }, 300); };
+      if (document.readyState === 'complete') goHash(); else window.addEventListener('load', goHash);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
