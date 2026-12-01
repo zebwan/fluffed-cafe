@@ -73,6 +73,34 @@
 
   function bp() { var w = innerWidth; return w >= 1440 ? 0 : w >= 810 ? 1 : 2; }
 
+  // No WebGL (hardware acceleration off, blocked GPU, old device): show the hero's resting frame with plain
+  // DOM instead of an empty panel. Same photo (cover, landscape or portrait crop), same cream wordmark box.
+  function fallback(host, cfg, base, stage) {
+    host.setAttribute('data-hero-fallback', '1');
+    stage.innerHTML = '';
+    var bg = document.createElement('div');
+    bg.style.cssText = 'position:absolute;inset:0;background:' + cfg.bgBase + ' center / cover no-repeat';
+    var mark = document.createElement('div');
+    var url = 'url("' + base + cfg.logo + '")';
+    mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', cfg.text || '');
+    mark.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);background:' + cfg.textBase +
+      ';-webkit-mask:' + url + ' center / contain no-repeat;mask:' + url + ' center / contain no-repeat';
+    stage.appendChild(bg); stage.appendChild(mark);
+    var ar = 6.6, set = -1;
+    function lay() {
+      var r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+      var target = cfg.size[bp()], w = Math.min(target * 3.325, r.width * (cfg.fit || 0.93)), h = w / ar;
+      mark.style.width = w + 'px'; mark.style.height = h + 'px'; mark.style.top = (cfg.padY + target / 2 - h / 2) + 'px';
+      var s = r.width / r.height >= 1 ? 0 : 1;
+      if (s !== set) { set = s; bg.style.backgroundImage = 'url("' + base + cfg.img1[s] + '")'; }
+    }
+    var lim = new Image();
+    lim.onload = function () { ar = (lim.naturalWidth / lim.naturalHeight) || ar; lay(); };
+    lim.src = base + cfg.logo;
+    lay();
+    window.addEventListener('resize', lay);
+  }
+
   function init(host) {
     var cfg = JSON.parse(host.getAttribute('data-hero-gl'));
     var base = (window.FLUFFED && FLUFFED.base) || '';
@@ -80,13 +108,13 @@
     var wrap = document.createElement('div');
     wrap.style.cssText = 'width:100%;height:100%;overflow:hidden;position:relative';
     var stage = document.createElement('div');
-    stage.style.cssText = 'width:100%;height:100%;cursor:default';
+    stage.style.cssText = 'position:relative;width:100%;height:100%;cursor:default';
     wrap.appendChild(stage); host.appendChild(wrap);
     var canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;width:100%;height:100%';
     stage.appendChild(canvas);
     var gl = canvas.getContext('webgl', { alpha: true, antialias: true, powerPreference: 'high-performance', premultipliedAlpha: true });
-    if (!gl) { host.setAttribute('data-hero-fallback', '1'); return; }
+    if (!gl) { fallback(host, cfg, base, stage); return; }
 
     function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
     var prog = gl.createProgram();

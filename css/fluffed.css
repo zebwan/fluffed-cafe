@@ -190,3 +190,8 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
 .fl-jphoto { position: relative; flex: 1 1 0; min-height: 0; width: 100%; margin: 16px 0; }
 .fl-jphoto img { position: absolute; inset: 0; margin: auto; display: block; width: auto; height: auto;
   max-width: 100%; max-height: 100%; border-radius: 12px; }
+
+/* no WebGL (hardware acceleration off): the 3D cloud falls back to a still render of itself, same size and place */
+.cloud3d-failed { background: url("../img/cloud-still.webp") 50% 52% / 56% auto no-repeat; }
+@media (max-width: 1439.98px) { .cloud3d-failed { background-size: 44% auto; background-position: 50% 51%; } }
+@media (max-width: 809.98px) { .cloud3d-failed { background-size: 96% auto; } }
