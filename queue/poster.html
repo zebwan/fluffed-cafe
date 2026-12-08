@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue QR poster · Fluffed</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="q.css?v=7">
+</head>
+<body class="p-body">
+<div class="p-bar">
+  <select id="p-branch" aria-label="Branch"></select>
+  <button class="q-btn" type="button" onclick="print()">print poster</button>
+</div>
+<article class="p-sheet">
+  <span data-logo></span>
+  <img class="p-mascot" src="../img/cloud-sticker.png" alt="">
+  <h1 class="q-h">skip the line, not the cake.</h1>
+  <p class="p-sub" id="p-sub"></p>
+  <div class="p-qr"><img id="p-qr" alt="QR code to join the queue"></div>
+  <div class="p-steps">
+    <div><b>Step 1</b><span>scan the code</span></div>
+    <div><b>Step 2</b><span>tell us how many of you</span></div>
+    <div><b>Step 3</b><span>we'll call you when your table is ready</span></div>
+  </div>
+  <p class="p-url" id="p-url"></p>
+</article>
+<script src="q-config.js?v=7"></script>
+<script src="q-store.js?v=7"></script>
+<script src="q-common.js?v=7"></script>
+<script>
+(function () {
+  const C = FQ.config, $ = FQ.$, esc = FQ.esc;
+  let bid = FQ.param('b');
+  if (!FQ.store.branchCfg(bid)) bid = C.branches[0].id;
+  const sel = $('#p-branch');
+  sel.innerHTML = C.branches.map(b => `<option value="${esc(b.id)}"${b.id === bid ? ' selected' : ''}>${esc(b.name.toLowerCase())}</option>`).join('');
+  const paint = () => {
+    const b = FQ.store.branchCfg(bid);
+    $('#p-sub').textContent = 'Scan to join the queue at ' + b.name + '.';
+    $('#p-qr').src = 'qr/' + encodeURIComponent(bid) + '.svg';
+    $('#p-url').textContent = C.publicBase.replace(/^https?:\/\//, '') + '?b=' + bid;
+  };
+  sel.addEventListener('change', () => { bid = sel.value; history.replaceState(null, '', '?b=' + bid); paint(); });
+  paint();
+})();
+</script>
+</body>
+</html>

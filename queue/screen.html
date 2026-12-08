@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now calling · Fluffed</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2d497c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="q.css?v=7">
+</head>
+<body class="t-body">
+<main class="t-screen">
+  <section class="t-left" id="left">
+    <div class="t-head"><span data-logo></span><span id="t-branch"></span><span style="flex:1"></span><span id="t-clock"></span></div>
+    <div class="t-now">
+      <p class="q-quiet" id="t-label">now calling</p>
+      <div class="t-code" id="t-code" aria-live="assertive"></div>
+      <p class="t-say" id="t-say"></p>
+      <div class="t-also" id="t-also"></div>
+    </div>
+    <div class="t-sun"><img class="t-mascot" src="../img/cloud-sticker.png" alt=""></div>
+  </section>
+  <section class="t-right">
+    <h1 class="q-h">join the queue</h1>
+    <p class="q-fine" id="t-how">Scan with your phone camera. We'll call your number here and on your phone.</p>
+    <div class="t-qr"><img id="t-qr" alt="QR code to join the queue"></div>
+    <div class="t-lines" id="t-lines"></div>
+  </section>
+</main>
+<div class="t-start" id="start">
+  <div class="q-card">
+    <span data-logo style="color:var(--navy);align-self:center"></span>
+    <h2 class="q-h" style="font-size:32px">queue screen</h2>
+    <select id="s-branch" class="q-input" style="font:700 20px/1 var(--display);letter-spacing:1px" aria-label="Branch"></select>
+    <button class="q-btn is-wide" id="go" type="button">start screen</button>
+    <p class="q-fine">Starting turns on the chime and full screen. Leave this running on the TV.</p>
+  </div>
+</div>
+<script src="q-config.js?v=7"></script>
+<script src="q-store.js?v=7"></script>
+<script src="q-common.js?v=7"></script>
+<script>
+(function () {
+  const C = FQ.config, S = FQ.store, $ = FQ.$, esc = FQ.esc;
+  let bid = FQ.param('b');
+  if (!S.branchCfg(bid)) bid = C.branches[0].id;
+  let lastKey = null;
+
+  const sel = $('#s-branch');
+  sel.innerHTML = C.branches.map(b => `<option value="${esc(b.id)}"${b.id === bid ? ' selected' : ''}>${esc(b.name.toLowerCase())}</option>`).join('');
+  sel.addEventListener('change', () => { bid = sel.value; history.replaceState(null, '', '?b=' + bid); lastKey = null; render(); });
+  $('#go').addEventListener('click', () => {
+    FQ.sound.unlock(); FQ.sound.chime('soft');
+    $('#start').hidden = true;
+    FQ._wantAwake = true; FQ.stayAwake();
+    const de = document.documentElement;
+    if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+  });
+
+  async function render() {
+    const b = await S.branch(bid);
+    $('#t-branch').textContent = b.name.toLowerCase();
+    $('#t-clock').textContent = FQ.clock();
+    $('#t-qr').src = 'qr/' + encodeURIComponent(bid) + '.svg';
+
+    const now = b.calling[0];
+    const code = $('#t-code');
+    if (now) {
+      $('#t-label').textContent = 'now calling';
+      code.textContent = now.code;
+      $('#t-say').textContent = 'please come to the counter';
+    } else {
+      $('#t-label').textContent = b.last ? 'last called' : 'welcome to fluffed';
+      code.textContent = b.last ? b.last.code : '';
+      $('#t-say').textContent = b.waiting ? 'we\'ll show your number here' : 'no queue right now, come on in';
+    }
+    $('#t-also').innerHTML = b.calling.slice(1, 6).map(c => `<span>${esc(c.code)}</span>`).join('');
+
+    const key = now ? now.code + ':' + now.calls + ':' + now.calledAt : null;
+    if (key && lastKey !== null && key !== lastKey) {
+      code.classList.remove('is-flip'); void code.offsetWidth; code.classList.add('is-flip');
+      const left = $('#left'); left.classList.remove('is-flash'); void left.offsetWidth; left.classList.add('is-flash');
+      FQ.sound.chime('call'); setTimeout(() => FQ.sound.chime('call'), 1600);
+    }
+    lastKey = key || '';
+
+    $('#t-how').textContent = b.open
+      ? 'Scan with your phone camera. We\'ll call your number here and on your phone.'
+      : 'The queue is paused right now. Please ask our team at the counter.';
+    $('#t-lines').innerHTML = b.open ? b.lines.map(l => `
+      <div class="t-line"><b>table for ${esc(l.label)}</b><span>${l.waiting ? l.waiting + ' waiting · ' + FQ.aboutMins(l.mins) : 'no wait'}</span></div>`).join('')
+      : '<div class="t-paused">queue paused</div>';
+    FQ.logo();
+  }
+  FQ.live(render, 10000);
+  FQ.previewTools(() => bid, [
+    { label: 'open staff screen', href: 'staff.html?b=' + bid },
+    { label: 'open customer page', href: './?b=' + bid }
+  ]);
+})();
+</script>
+</body>
+</html>
