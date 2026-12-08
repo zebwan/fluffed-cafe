@@ -335,3 +335,29 @@ a { color: inherit; }
   transform: translate(-50%, 140%); visibility: hidden; transition: transform .3s, visibility 0s .3s; }
 .q-net.is-on { transform: translate(-50%, 0); visibility: visible; transition: transform .3s; }
 .q-call .q-hold b { color: var(--sky); font-weight: 700; }
+
+/* ---------- staff app (installed on a tablet) ---------- */
+.s-login { align-content: center; gap: 18px; }
+.s-install { opacity: 0; transform: translateY(10px); visibility: hidden;
+  transition: opacity .25s, transform .3s, visibility 0s linear .3s; }
+.s-install.is-on { opacity: 1; transform: none; visibility: visible;
+  transition: opacity .4s, transform .55s var(--spring), visibility 0s; }
+
+/* how-to sheet: rises with a spring, drops away quicker */
+.s-sheet { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom)); background: rgba(27, 44, 77, 0); visibility: hidden;
+  transition: background .3s, visibility 0s linear .35s; }
+.s-sheet.is-on { background: rgba(27, 44, 77, .45); visibility: visible; transition: background .35s, visibility 0s; }
+.s-sheet .q-card { width: min(480px, 100%); display: flex; flex-direction: column; gap: 14px;
+  transform: translateY(calc(100% + 40px)); transition: transform .3s cubic-bezier(.5, 0, .9, .5); }
+.s-sheet.is-on .q-card { transform: none; transition: transform .55s var(--spring); }
+.s-sheet img { border-radius: 14px; }
+.s-sheet ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; font-size: 17px; line-height: 1.4; }
+.s-sheet ol b { font-weight: 700; }
+
+/* running as the app: room for the iPad status bar, no rubber-band scroll */
+html.is-app body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.is-app button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+html.is-app .s-top { padding-top: max(10px, env(safe-area-inset-top)); }
+html.is-app .s-login { padding-top: max(20px, env(safe-area-inset-top)); }
+html.is-app .s-toast { bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); }

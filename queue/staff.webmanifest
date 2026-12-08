@@ -1,0 +1,17 @@
+{
+  "name": "Fluffed Staff",
+  "short_name": "Fluffed Staff",
+  "description": "The queue board for Fluffed branches: call, seat and add walk-ins from the counter tablet.",
+  "lang": "en-MY",
+  "start_url": "staff.html",
+  "scope": "staff",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#79b6e1",
+  "theme_color": "#2d497c",
+  "icons": [
+    { "src": "app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

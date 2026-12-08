@@ -29,6 +29,46 @@
     toastTimer = setTimeout(() => el.classList.remove('is-on'), undo ? 6000 : 3500);
   }
 
+  /* ---------- install as an app ---------- */
+  async function install() {
+    const how = FQ.app && FQ.app.how();
+    if (how === 'prompt') {
+      if (await FQ.app.install()) toast('Installed. Open Fluffed Staff from the home screen.');
+      return;
+    }
+    if (how) howToInstall(how);
+  }
+  if (FQ.app) FQ.app.onChange(() => { if (FQ.app.justInstalled) { FQ.app.justInstalled = false; toast('Installed. Open Fluffed Staff from the home screen.'); } });
+
+  // browsers without an install pop-up: show the steps in a sheet
+  function howToInstall(how) {
+    const steps = how === 'ios'
+      ? ['Tap the <b>Share</b> button in the browser bar. On some iPads it sits under the <b>•••</b> button.',
+         'Choose <b>Add to Home Screen</b>, then <b>Add</b>.',
+         'Open <b>Fluffed Staff</b> from the home screen and sign in once.']
+      : ['Open this browser\'s menu (<b>⋮</b> or <b>•••</b>).',
+         'Choose <b>Install app</b> or <b>Add to Home screen</b>.',
+         'Open <b>Fluffed Staff</b> from the home screen and sign in once.'];
+    const el = document.createElement('div');
+    el.className = 's-sheet';
+    el.innerHTML = `
+      <section class="q-card" role="dialog" aria-modal="true" aria-label="Install the staff app">
+        <img src="app/icon-192.png" alt="" width="64" height="64">
+        <h2 class="q-h" style="font-size:30px">put the board on the home screen</h2>
+        <ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>
+        <p class="q-fine">It opens full screen, keeps the tablet awake, and still opens if the Wi-Fi drops.</p>
+        <button class="q-btn is-wide" type="button" data-close>got it</button>
+      </section>`;
+    document.body.appendChild(el);
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    const close = () => {
+      el.classList.remove('is-on');
+      setTimeout(() => el.remove(), 400);
+    };
+    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) close(); });
+  }
+
   /* ---------- sign in ---------- */
   function login() {
     const pre = FQ.param('b');
@@ -49,8 +89,14 @@
           </div>
           <p class="q-fine" id="l-msg" aria-live="polite">${S.mode === 'preview' ? 'Preview PIN: ' + esc(C.demo.pin) : ''}</p>
         </form>
+        <button class="q-link s-install" id="install" type="button">install as an app on this tablet</button>
       </div>`;
     FQ.logo();
+    const inst = $('#install');
+    const showInst = () => inst.classList.toggle('is-on', !!(FQ.app && FQ.app.how()));
+    inst.addEventListener('click', install);
+    if (FQ.app) FQ.app.onChange(() => { if (document.body.contains(inst)) showInst(); });
+    setTimeout(showInst, 400); // after the card has settled
     let pin = '';
     const dots = $('#dots');
     const paint = () => $$('i', dots).forEach((d, i) => d.classList.toggle('is-on', i < pin.length));
@@ -93,6 +139,8 @@
             <a href="screen.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">open TV screen</a>
             <a href="poster.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">print QR poster</a>
             <a href="./?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">customer page</a>
+            ${FQ.app && FQ.app.how() ? '<button type="button" id="install2">install as an app</button>' : ''}
+            ${FQ.app && FQ.app.installed() ? '<button type="button" id="reload">refresh the board</button>' : ''}
             <button type="button" id="signout">sign out</button>
           </div>
         </div>
@@ -148,6 +196,8 @@
     menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
     document.addEventListener('click', () => { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); });
     $('#signout').addEventListener('click', () => { localStorage.removeItem(SESSION); session = null; location.href = 'staff.html?b=' + encodeURIComponent(bid); });
+    if ($('#install2')) $('#install2').addEventListener('click', install);
+    if ($('#reload')) $('#reload').addEventListener('click', () => location.reload());
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; paint(true); } });
     $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-size]'); if (b) { size = b.dataset.size; paint(true); } });
     app.addEventListener('click', e => {
