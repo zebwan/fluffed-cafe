@@ -2,7 +2,7 @@
    when the Wi-Fi drops. Queue data never comes from here: database calls go straight
    to Supabase, and the board shows "reconnecting" until they work again.
    Network first, so a new version shows up the next time the app opens. */
-const CACHE = 'fq-staff-v1';
+const CACHE = 'fq-staff-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -22,6 +22,6 @@ self.addEventListener('fetch', e => {
         return res;
       })
       // offline: the last copy we have (any ?b= for the page itself)
-      .catch(() => caches.match(r, { ignoreSearch: r.mode === 'navigate' }).then(hit => hit || Response.error()))
+      .catch(() => caches.match(r, { ignoreSearch: r.mode === 'navigate' }).then(hit => hit || fetch(r)).catch(() => Response.error()))
   );
 });

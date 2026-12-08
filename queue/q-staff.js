@@ -126,12 +126,20 @@
     document.onkeydown = null;
     const bid = session.branch, cfg = S.branchCfg(bid);
     known = null;
+    const orders = !!(window.FO && FO.staff && FO.ready());
     app.innerHTML = `
       <header class="s-top">
         <span data-logo></span>
         <span class="s-branch">${esc(cfg.name.toLowerCase())}</span>
+        ${orders ? `
+        <nav class="s-views" id="views" aria-label="Screens" hidden>
+          <button type="button" data-view="queue">queue</button>
+          <button type="button" data-view="orders">orders<b id="vb-orders"></b></button>
+          <button type="button" data-view="till">till</button>
+          <button type="button" data-view="kitchen">kitchen<b id="vb-kitchen"></b></button>
+        </nav>` : ''}
         <span class="s-grow"></span>
-        <button class="s-toggle" id="open" type="button"><i></i><span>queue open</span></button>
+        <button class="s-toggle s-qonly" id="open" type="button"><i></i><span>queue open</span></button>
         <span class="s-clock" id="clock"></span>
         <div class="s-menu">
           <button type="button" id="menu-btn" aria-expanded="false">more</button>
@@ -139,12 +147,14 @@
             <a href="screen.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">open TV screen</a>
             <a href="poster.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">print QR poster</a>
             <a href="./?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">customer page</a>
+            ${orders ? `<a href="order.html?b=${encodeURIComponent(bid)}&try=1" target="_blank" rel="noopener">takeaway page</a>` : ''}
             ${FQ.app && FQ.app.how() ? '<button type="button" id="install2">install as an app</button>' : ''}
             ${FQ.app && FQ.app.installed() ? '<button type="button" id="reload">refresh the board</button>' : ''}
             <button type="button" id="signout">sign out</button>
           </div>
         </div>
       </header>
+      <div class="s-view is-on" data-view="queue">
       <div class="s-wrap">
         <div class="s-main">
           <section class="s-next" id="next" aria-label="Next group for each table size"></section>
@@ -182,7 +192,12 @@
             <div class="s-today" id="today"></div>
           </section>
         </aside>
-      </div>`;
+      </div>
+      </div>
+      ${orders ? `
+      <div class="s-view" data-view="orders" id="v-orders"></div>
+      <div class="s-view" data-view="till" id="v-till"></div>
+      <div class="s-view" data-view="kitchen" id="v-kitchen"></div>` : ''}`;
     FQ.logo();
     FQ._wantAwake = true; FQ.stayAwake();
 
@@ -226,6 +241,7 @@
 
     paint = makePaint(bid, cfg);
     FQ.live(() => paint(false), 20000);
+    if (orders) FO.staff.mount(bid, { toast });
     FQ.previewTools(bid, [
       { label: 'open customer page', href: './?b=' + bid },
       { label: 'open TV screen', href: 'screen.html?b=' + bid }

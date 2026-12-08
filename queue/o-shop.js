@@ -1,0 +1,484 @@
+/* Fluffed orders: the menu, cart, payment and order status shared by the pre-order sheet
+   (queue page) and the takeaway page. Hand-written (not produced by build/build.py).
+   Talks to the public.fo_* database functions (queue-db/orders.sql) through FQ.store.rpc,
+   so it only works with the live database. Money is in sen (RM 15.00 = 1500). */
+window.FO = window.FO || {};
+(function () {
+  const S = FQ.store, esc = FQ.esc, $ = FQ.$, $$ = FQ.$$;
+  const ROOT = '../'; // site root, seen from /queue/
+
+  FO.ready = () => !!S.rpc;
+  FO.rm = sen => { const v = (sen || 0) / 100; return 'RM ' + (Number.isInteger(v) ? v : v.toFixed(2)); };
+  FO.rm2 = sen => 'RM ' + ((sen || 0) / 100).toFixed(2);
+  FO.count = items => (items || []).reduce((a, i) => a + i.qty, 0);
+  FO.items = n => n + (n === 1 ? ' item' : ' items');
+  // buttons are lowercase; the amount keeps its capital RM
+  const payLabel = sen => 'pay <span class="q-keep">' + FO.rm2(sen) + '</span>';
+
+  // Customers only see ordering once the café switches it on (fo.config.public).
+  // ?try=1 opens it on this phone for testing, ?try=0 closes it again.
+  (function () {
+    const t = FQ.param('try');
+    if (t === '1') localStorage.setItem('fo-try', '1');
+    if (t === '0') localStorage.removeItem('fo-try');
+  })();
+  FO.trying = () => localStorage.getItem('fo-try') === '1';
+  FO.enabled = meta => !!meta && (meta.public || FO.trying());
+
+  // menu + settings for a branch, kept for a minute ("sold out" changes clear it)
+  const menus = {};
+  FO.menu = async (bid, force) => {
+    const c = menus[bid];
+    if (!force && c && Date.now() - c.at < 60000) return c.data;
+    S.want(bid);
+    const data = await S.rpc('fo_menu', { p_branch: bid });
+    menus[bid] = { at: Date.now(), data };
+    return data;
+  };
+  S.subscribe(m => { if (m && m.type === 'menu') Object.keys(menus).forEach(k => { menus[k].at = 0; }); });
+
+  FO.say = e => ({
+    'sold-out': 'Something in your order just sold out, so we took it off. Please check and try again.',
+    'menu-changed': 'The menu just changed, so we updated your order. Please check and try again.',
+    empty: 'Your order is empty.',
+    paused: 'Online orders are paused at this branch right now. Please order at the counter.',
+    closed: 'Online orders are closed for today.',
+    already: 'You\'ve already pre-ordered. Ask our team at your table if you\'d like more.',
+    gone: 'Your queue number is no longer active, so we can\'t take a pre-order for it.',
+    'bad-time': 'That pickup time has just passed. Please pick another.',
+    'bad-input': 'Please check your name and phone number.',
+    busy: 'Lots of orders right now. Please try again in a minute.',
+    offline: 'No connection. Check your internet and try again.',
+    'not-ready': 'Online payment isn\'t switched on yet. Please pay at the counter.'
+  }[e && e.message] || 'Sorry, that didn\'t go through. Please try again.');
+
+  /* ---------- bottom sheet: rises with a spring, drops away quicker ---------- */
+  const stack = [];
+  let locks = 0;
+  const lock = d => { locks = Math.max(0, locks + d); document.documentElement.classList.toggle('o-lock', locks > 0); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && stack.length) stack[stack.length - 1].close(); });
+
+  FO.sheet = (html, opts) => {
+    opts = opts || {};
+    const el = document.createElement('div');
+    el.className = 'o-sheet' + (opts.full ? ' is-full' : '');
+    el.innerHTML = `<section class="o-sheet-card" role="dialog" aria-modal="true" aria-label="${esc(opts.label || '')}">${html}</section>`;
+    document.body.appendChild(el);
+    lock(1);
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    let closed = false;
+    const me = {
+      el, card: el.firstElementChild,
+      close() {
+        if (closed) return;
+        closed = true;
+        stack.splice(stack.indexOf(me), 1);
+        el.classList.remove('is-on');
+        lock(-1);
+        setTimeout(() => el.remove(), 420);
+        if (opts.onClose) opts.onClose();
+      }
+    };
+    stack.push(me);
+    el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) me.close(); });
+    return me;
+  };
+
+  /* ---------- the menu and cart ----------
+     FO.shop(host, { branch, source: 'queue'|'pickup', meta, ticket: {id, token}, back,
+                     onCreated(ref), onPaid(view) }) */
+  FO.shop = (host, o) => {
+    const KEY = 'fo-cart-' + o.source + '-' + o.branch;
+    let cart = {};
+    try { cart = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (e) { cart = {}; }
+    const save = () => sessionStorage.setItem(KEY, JSON.stringify(cart));
+    let meta = o.meta, sig = '';
+
+    const list = () => (meta && meta.items) || [];
+    const count = () => Object.values(cart).reduce((a, b) => a + b, 0);
+    const total = () => list().reduce((a, m) => a + (cart[m.id] || 0) * m.price, 0);
+
+    const pic = m => m.img
+      ? `<img src="${ROOT + esc(m.img)}" alt="" loading="lazy" decoding="async">`
+      : `<img src="${ROOT}img/cloud-sticker.png" alt="">`;
+    const item = m => `
+      <article class="o-item${m.soldOut ? ' is-out' : ''}${cart[m.id] ? ' is-in' : ''}" data-id="${esc(m.id)}">
+        <div class="o-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
+        <div class="o-txt">
+          <h4>${esc(m.name)}</h4>
+          ${m.about ? `<p>${esc(m.about)}</p>` : ''}
+        </div>
+        <span class="o-price">${m.soldOut ? 'sold out today' : FO.rm(m.price)}</span>
+        <div class="o-qty">
+          <button class="o-add" type="button" data-d="1"${m.soldOut ? ' disabled' : ''} aria-label="Add ${esc(m.name)}">add</button>
+          <div class="o-step">
+            <button type="button" data-d="-1" aria-label="One less ${esc(m.name)}">−</button>
+            <output>${cart[m.id] || 0}</output>
+            <button type="button" data-d="1" aria-label="One more ${esc(m.name)}">+</button>
+          </div>
+        </div>
+      </article>`;
+
+    function draw() {
+      const items = list();
+      Object.keys(cart).forEach(id => { const m = items.find(x => x.id === id); if (!m || m.soldOut) delete cart[id]; });
+      save();
+      sig = items.map(m => m.id + m.price + m.soldOut).join();
+      const cats = [...new Set(items.map(m => m.cat))];
+      host.innerHTML = `
+        <nav class="o-cats" aria-label="Menu sections">
+          ${cats.map((c, i) => `<button type="button" class="o-cat${i ? '' : ' is-on'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </nav>
+        ${cats.map(c => `
+          <section class="o-sec" data-sec="${esc(c)}">
+            <h3 class="o-sec-h">${esc(c)}${c === 'cakes' ? ' <small>by the slice</small>' : ''}</h3>
+            ${items.some(m => m.cat === c && m.sample) ? '<p class="o-sample">Sample dishes for now, while the café\'s full menu is on its way.</p>' : ''}
+            <div class="o-items">${items.filter(m => m.cat === c).map(item).join('')}</div>
+          </section>`).join('')}
+        <div class="o-bar" id="o-bar">
+          <button class="q-btn is-wide o-bar-btn" type="button" data-review>
+            <span class="o-bar-n" id="o-n">0</span><span>view order</span><span class="o-bar-t" id="o-t"></span>
+          </button>
+        </div>`;
+      bar(false);
+      watchCats();
+    }
+
+    function bar(bump) {
+      const n = count(), b = $('#o-bar', host);
+      if (!b) return;
+      b.classList.toggle('is-on', n > 0);
+      $('#o-n', host).textContent = n;
+      $('#o-t', host).textContent = FO.rm2(total());
+      if (bump) { const el = $('#o-n', host); el.classList.remove('is-pop'); void el.offsetWidth; el.classList.add('is-pop'); }
+    }
+
+    function setQty(id, q) {
+      const m = list().find(x => x.id === id);
+      if (!m || (m.soldOut && q > 0)) return;
+      q = Math.max(0, Math.min(20, q));
+      if (q) cart[id] = q; else delete cart[id];
+      save();
+      const card = host.querySelector(`.o-item[data-id="${CSS.escape(id)}"]`);
+      if (card) {
+        card.classList.toggle('is-in', q > 0);
+        const out = card.querySelector('output');
+        out.textContent = q;
+        out.classList.remove('is-pop'); void out.offsetWidth; out.classList.add('is-pop');
+      }
+      bar(true);
+    }
+
+    // highlight the section in view
+    let io = null;
+    function watchCats() {
+      if (io) io.disconnect();
+      if (!('IntersectionObserver' in window)) return;
+      io = new IntersectionObserver(es => {
+        es.forEach(e => {
+          if (!e.isIntersecting) return;
+          const c = e.target.dataset.sec;
+          $$('.o-cat', host).forEach(b => b.classList.toggle('is-on', b.dataset.cat === c));
+        });
+      }, { rootMargin: '-30% 0px -60% 0px' });
+      $$('.o-sec', host).forEach(s => io.observe(s));
+    }
+
+    host.addEventListener('click', e => {
+      const d = e.target.closest('[data-d]');
+      if (d && !d.closest('.o-line')) {
+        const id = d.closest('.o-item').dataset.id;
+        setQty(id, (cart[id] || 0) + Number(d.dataset.d));
+        FQ.buzz(10);
+        return;
+      }
+      const c = e.target.closest('[data-cat]');
+      if (c) { const s = host.querySelector(`.o-sec[data-sec="${CSS.escape(c.dataset.cat)}"]`); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (e.target.closest('[data-review]')) review();
+    });
+
+    /* review, details and pay */
+    function slots(w) {
+      const lead = (w && w.lead) || 20;
+      let html = `<option value="0">in about ${lead} min</option>`;
+      if (!w || w.closes == null) return html;
+      const first = Math.ceil((w.now + lead + 5) / 15) * 15;
+      for (let m = first; m <= w.closes - 10; m += 15) html += `<option value="${m}">${FQ.hours.fmt(m)}</option>`;
+      return html;
+    }
+
+    function review() {
+      if (!count()) return;
+      const pick = o.source === 'pickup';
+      let me = {};
+      try { me = JSON.parse(localStorage.getItem('fo-me')) || {}; } catch (e) { me = {}; }
+      const sh = FO.sheet(`
+        <header class="o-sh-top">
+          <h2 class="q-h">your order</h2>
+          <button class="o-x" type="button" data-close aria-label="Close">×</button>
+        </header>
+        <div class="o-lines" id="o-lines"></div>
+        <form class="o-form" id="o-form" novalidate>
+          ${pick ? `
+          <div>
+            <label class="q-label" for="o-name">your name</label>
+            <input class="q-input" id="o-name" name="name" autocomplete="given-name" maxlength="40" placeholder="So we know whose order it is" value="${esc(me.name || '')}">
+          </div>
+          <div>
+            <label class="q-label" for="o-phone">phone number</label>
+            <input class="q-input" id="o-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" placeholder="012 345 6789" value="${esc(me.phone || '')}">
+            <small class="q-hint">Only used if we need to reach you about this order.</small>
+          </div>
+          <div>
+            <label class="q-label" for="o-when">pickup time</label>
+            <select class="q-input o-select" id="o-when" name="when">${slots(meta.window)}</select>
+          </div>` : ''}
+          <div>
+            <label class="q-label" for="o-note">anything we should know?</label>
+            <textarea class="q-input o-note" id="o-note" name="note" maxlength="200" rows="2" placeholder="Less sweet, no chilli, iced latte…"></textarea>
+          </div>
+          <div class="o-total"><span>total</span><b id="o-sum"></b></div>
+          <p class="q-fine">${pick
+            ? 'Pay now and collect at the counter. Show your order number when you arrive.'
+            : 'We start making it when your table is called. If you leave the queue before then, you get your money back.'}</p>
+          ${meta.payMode === 'test' ? '<p class="o-testnote">Test mode: no real payment is taken yet.</p>' : ''}
+          <p class="o-err" id="o-err" role="alert"></p>
+          <button class="q-btn is-wide" type="submit" id="o-pay">pay</button>
+        </form>`, { label: 'Your order' });
+      const root = sh.el;
+
+      const lines = () => {
+        const inCart = list().filter(m => cart[m.id]);
+        $('#o-lines', root).innerHTML = inCart.map(m => `
+          <div class="o-line" data-id="${esc(m.id)}">
+            <div class="o-line-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
+            <div class="o-line-txt"><b>${esc(m.name)}</b><span>${FO.rm(m.price)} each</span></div>
+            <div class="o-step is-small">
+              <button type="button" data-d="-1" aria-label="One less">−</button>
+              <output>${cart[m.id]}</output>
+              <button type="button" data-d="1" aria-label="One more">+</button>
+            </div>
+          </div>`).join('');
+        $('#o-sum', root).textContent = FO.rm2(total());
+        $('#o-pay', root).innerHTML = payLabel(total());
+      };
+      lines();
+
+      $('#o-lines', root).addEventListener('click', e => {
+        const d = e.target.closest('[data-d]'); if (!d) return;
+        const row = d.closest('.o-line'), id = row.dataset.id;
+        const q = (cart[id] || 0) + Number(d.dataset.d);
+        setQty(id, q);
+        if (q > 0) { row.querySelector('output').textContent = cart[id]; $('#o-sum', root).textContent = FO.rm2(total()); $('#o-pay', root).innerHTML = payLabel(total()); return; }
+        row.classList.add('is-gone');
+        setTimeout(() => { if (!count()) sh.close(); else lines(); }, 260);
+      });
+
+      const form = $('#o-form', root), err = $('#o-err', root), btn = $('#o-pay', root);
+      form.addEventListener('input', e => e.target.classList.remove('is-bad'));
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        err.textContent = '';
+        let name = '', phone = '', when = 0;
+        if (pick) {
+          const n = form.name, p = form.phone;
+          name = n.value.trim(); phone = p.value.trim(); when = Number(form.when.value) || 0;
+          if (!name) n.classList.add('is-bad');
+          if (phone.replace(/\D/g, '').length < 9) p.classList.add('is-bad');
+          const bad = form.querySelector('.is-bad');
+          if (bad) { bad.focus(); return; }
+          localStorage.setItem('fo-me', JSON.stringify({ name, phone }));
+        }
+        FQ.sound.unlock();
+        btn.disabled = true;
+        try {
+          const res = await S.rpc('fo_create', {
+            p_branch: o.branch, p_source: o.source,
+            p_items: Object.keys(cart).map(id => ({ id, qty: cart[id] })),
+            p_name: name, p_phone: phone, p_note: form.note.value,
+            p_ticket: o.ticket ? String(o.ticket.id) : '', p_ticket_token: o.ticket ? String(o.ticket.token) : '',
+            p_pickup: when
+          });
+          const ref = { id: res.id, token: res.token, branch: o.branch };
+          if (o.onCreated) o.onCreated(ref);
+          const view = await FO.pay(Object.assign({ total: res.total, payMode: res.payMode }, ref), { back: o.back });
+          if (!view) { btn.disabled = false; return; }
+          cart = {}; save(); bar(false);
+          $$('.o-item.is-in', host).forEach(c => { c.classList.remove('is-in'); c.querySelector('output').textContent = 0; });
+          sh.close();
+          if (o.onPaid) o.onPaid(view);
+        } catch (x) {
+          btn.disabled = false;
+          err.textContent = FO.say(x);
+          if (x.message === 'sold-out' || x.message === 'menu-changed') {
+            meta = await FO.menu(o.branch, true).catch(() => meta);
+            draw(); lines();
+            if (!count()) sh.close();
+          }
+          if (x.message === 'bad-time') {
+            meta = await FO.menu(o.branch, true).catch(() => meta);
+            form.when.innerHTML = slots(meta.window);
+          }
+        }
+      });
+    }
+
+    draw();
+    return {
+      // new menu data (sold out, prices): redraw only when something changed
+      update(m) { meta = m; if (m.items.map(x => x.id + x.price + x.soldOut).join() !== sig) draw(); },
+      count
+    };
+  };
+
+  /* ---------- paying ---------- */
+  // Resolves with the paid order, or null if the customer closed the payment.
+  FO.pay = (ord, opts) => (ord.payMode === 'hitpay' ? hitpay(ord, opts || {}) : testPay(ord));
+
+  function testPay(ord) {
+    return new Promise(resolve => {
+      let done = false;
+      const sh = FO.sheet(`
+        <div class="o-testpay">
+          <span class="o-testpay-tag">test payment</span>
+          <h2 class="q-h">pay <span class="q-keep">${FO.rm2(ord.total)}</span></h2>
+          <p>Once HitPay is connected, its payment page opens here: FPX online banking, DuitNow QR, cards and e-wallets. Nothing is charged in test mode.</p>
+          <p class="o-err" role="alert"></p>
+          <button class="q-btn is-wide" type="button" data-ok>${payLabel(ord.total)} (test)</button>
+          <button class="q-link" type="button" data-close>not now</button>
+        </div>`, { label: 'Test payment', onClose: () => { if (!done) resolve(null); } });
+      const ok = $('[data-ok]', sh.el);
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        try {
+          const v = await S.rpc('fo_pay_test', { p_id: ord.id, p_token: ord.token });
+          done = true; sh.close(); resolve(v);
+        } catch (e) { ok.disabled = false; $('.o-err', sh.el).textContent = FO.say(e); }
+      });
+    });
+  }
+
+  async function hitpay(ord, opts) {
+    const r = await S.fn('fo-pay', { action: 'start', id: ord.id, token: ord.token, back: opts.back || location.href });
+    if (r.pay && r.pay !== 'unpaid') return S.rpc('fo_order', { p_id: ord.id, p_token: ord.token });
+    location.href = r.url;
+    return new Promise(() => {}); // leaving for HitPay's page
+  }
+  // back from HitPay: ask it straight away instead of waiting for its webhook
+  FO.check = ref => S.fn('fo-pay', { action: 'check', id: ref.id, token: ref.token }).catch(() => null);
+
+  /* ---------- an order's status, for the customer ---------- */
+  FO.card = v => {
+    const pick = v.source === 'pickup';
+    const when = v.pickupAt ? FQ.clock(v.pickupAt) : '';
+    let h, p, acts = '', step = -1;
+    if (v.pay === 'unpaid') {
+      h = 'almost there';
+      p = 'Your order is saved but not paid yet, so the kitchen hasn\'t got it.';
+      acts = `<button class="q-btn is-wide" type="button" data-o="pay">${payLabel(v.total)}</button>
+              <button class="q-link" type="button" data-o="drop">remove this order</button>`;
+    } else if (v.pay === 'refunded') {
+      h = 'refunded';
+      p = `Fluffed has refunded the ${FO.rm2(v.total)} you paid.`;
+    } else if (v.stage === 'cancelled') {
+      h = 'order cancelled';
+      p = v.cancelBy === 'ticket'
+        ? `You left the queue before your table was ready, so this wasn't made. Fluffed will refund the ${FO.rm2(v.total)} you paid.`
+        : `The café cancelled this order. They'll refund the ${FO.rm2(v.total)} you paid.`;
+    } else if (v.stage === 'waiting' || v.stage === 'new') {
+      step = 0; h = 'all set';
+      p = pick ? `Paid. It'll be ready for pickup at ${when}.` : 'Paid. We start making it the moment your table is called.';
+    } else if (v.stage === 'kitchen') {
+      step = 1; h = 'being made now';
+      p = pick ? `Ready around ${when}. Watch this page.` : 'It comes to your table as soon as it\'s ready.';
+    } else if (v.stage === 'ready') {
+      step = 2; h = pick ? 'ready for pickup!' : 'ready for your table';
+      p = pick ? `Come to the counter and show order #${v.n}.` : 'It comes to your table as soon as you sit down.';
+    } else {
+      step = 2; h = pick ? 'picked up' : 'served';
+      p = 'Enjoy, and see you again soon.';
+    }
+    const n = FO.count(v.items);
+    return `
+      <section class="q-card o-status is-${esc(v.stage)}${v.pay === 'unpaid' ? ' is-unpaid' : ''}">
+        <div class="o-st-head">
+          <span class="o-num">${v.n ? '#' + v.n : '<img src="' + ROOT + 'img/cloud-sticker.png" alt="">'}</span>
+          <div>
+            <p class="q-quiet">${pick ? 'takeaway at ' + esc(v.branch.name) : 'your pre-order'}${v.test ? ' <span class="o-test">test</span>' : ''}</p>
+            <h2 class="q-h">${h}</h2>
+          </div>
+        </div>
+        <p class="o-st-p">${esc(p)}</p>
+        ${step >= 0 ? `
+        <div class="o-track" style="--at:${step}">
+          <i></i>
+          <span class="${step >= 0 ? 'is-on' : ''}">paid</span>
+          <span class="${step >= 1 ? 'is-on' : ''}">being made</span>
+          <span class="${step >= 2 ? 'is-on' : ''}">${pick ? 'ready' : 'served'}</span>
+        </div>` : ''}
+        <details class="o-sum">
+          <summary>${FO.items(n)} · ${FO.rm2(v.total)}</summary>
+          <ul>${v.items.map(i => `<li><b>${i.qty}×</b><span>${esc(i.name)}</span><em>${FO.rm(i.qty * i.price)}</em></li>`).join('')}</ul>
+          ${v.note ? `<p class="o-sum-note">Note: ${esc(v.note)}</p>` : ''}
+        </details>
+        ${acts ? `<div class="o-st-acts">${acts}</div>` : ''}
+      </section>`;
+  };
+
+  // Follow one order on a page: draws its card, re-draws only when it changes,
+  // and handles "pay" and "remove". getRef() -> {id, token, branch} or null.
+  FO.follow = (host, getRef, opts) => {
+    opts = opts || {};
+    let key = '', last = null, checked = false;
+    host.addEventListener('click', async e => {
+      const b = e.target.closest('[data-o]'); if (!b) return;
+      const ref = getRef(); if (!ref || !last) return;
+      if (b.dataset.o === 'pay') {
+        b.disabled = true;
+        try {
+          const meta = await FO.menu(ref.branch);
+          const v = await FO.pay({ id: ref.id, token: ref.token, total: last.total, payMode: meta.payMode }, { back: opts.back });
+          if (v) await me.paint();
+        } catch (x) { alert(FO.say(x)); }
+        b.disabled = false;
+      }
+      if (b.dataset.o === 'drop') {
+        if (!confirm('Remove this order? Nothing has been charged.')) return;
+        await S.rpc('fo_cancel', { p_id: ref.id, p_token: ref.token }).catch(() => null);
+        if (opts.forget) opts.forget();
+        await me.paint();
+      }
+    });
+    const me = {
+      host,
+      get view() { return last; },
+      async paint() {
+        const ref = getRef();
+        if (!ref) { host.innerHTML = ''; key = ''; last = null; return null; }
+        let v;
+        try { v = await S.rpc('fo_order', { p_id: ref.id, p_token: ref.token }); }
+        catch (e) {
+          if (e.message !== 'gone') throw e;
+          if (opts.forget) opts.forget();
+          return me.paint();
+        }
+        if (v.pay === 'unpaid' && v.stage === 'cancelled') { if (opts.forget) opts.forget(); return me.paint(); }
+        if (v.pay === 'unpaid' && !checked && FQ.param('paid')) { checked = true; await FO.check(ref); return me.paint(); }
+        const k = [v.id, v.n, v.stage, v.pay].join('|');
+        if (k !== key) {
+          const was = last && last.id === v.id ? last : null;
+          host.innerHTML = FO.card(v);
+          if (was) {
+            host.firstElementChild.classList.add('is-change');
+            if (opts.onChange) opts.onChange(v, was);
+          }
+          key = k;
+        }
+        last = v;
+        return v;
+      }
+    };
+    return me;
+  };
+})();

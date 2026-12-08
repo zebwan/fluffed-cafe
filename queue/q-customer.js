@@ -196,6 +196,7 @@
           </div>
         </div>
       </article>
+      ${PRE}
       <div class="q-after">
         <button class="q-sound" id="sound" type="button" hidden>turn on sound so you hear us call</button>
         <p class="q-fine">Keep this page open. Feel free to wander nearby, we'll ping you here and on WhatsApp.</p>
@@ -252,6 +253,8 @@
       <h1 class="q-h">${t.calls > 1 ? 'we\'re calling you again!' : 'it\'s your turn!'}</h1>
       <div class="q-code">${esc(t.code)}</div>
       <p>Please come to the counter at ${esc(t.branch.name)} and show this number.</p>
+      ${preView && preView.pay === 'paid' && ['waiting', 'kitchen', 'ready'].includes(preView.stage)
+        ? `<p class="q-pre-line">Your pre-order #${preView.n} ${preView.stage === 'ready' ? 'is ready for your table' : 'is being made now'}.</p>` : ''}
       ${t.holdUntil ? `<p class="q-hold">We'll hold your table until <b>${esc(FQ.clock(t.holdUntil))}</b>.</p>` : ''}
       ${t.ackAt ? '<p class="q-done">see you in a minute</p>' : '<button class="q-btn is-cream" id="ack" type="button">i\'m on my way</button>'}
       <button class="q-link" id="leave2" type="button" style="color:var(--cream)">can't make it? leave the queue</button>`;
@@ -283,7 +286,9 @@
         <h1 class="q-h">${esc(copy[0])}</h1>
         <p>${esc(copy[1])}</p>
         ${t.status === 'seated' ? '<a class="q-btn" href="../">see our cakes</a>' : '<button class="q-btn" id="again" type="button">join again</button>'}
-      </section>`);
+      </section>
+      ${PRE}`);
+    paintPre(t).catch(e => console.warn('pre-order', e));
     const again = $('#again');
     if (again) again.addEventListener('click', () => { const bid = my.branch; my = null; saveMy(); history.replaceState(null, '', '?b=' + bid); render(); });
   }
@@ -294,6 +299,7 @@
     $('#where').textContent = '';
     if (fresh) {
       $('#leave').addEventListener('click', leave);
+      $('#pre-open').addEventListener('click', () => openShop(t));
       $('#sound').addEventListener('click', () => { FQ.sound.unlock(); FQ.sound.chime('soft'); $('#sound').hidden = FQ.sound.on(); });
       seen = { status: t.status, ahead: t.ahead, calls: t.calls, hot: false };
     }
@@ -312,6 +318,7 @@
     $('#band').textContent = t.ahead === 0 ? 'you\'re next! please head back to the café' : 'almost ready! please head back to the café';
     $('#ticket').classList.toggle('is-next', hot);
     drawTrack(t);
+    await paintPre(t).catch(e => console.warn('pre-order', e));
 
     // what changed since last time
     if ((hot && !seen.hot && !fresh) || (t.status === 'waiting' && t.ahead === 0 && seen.ahead !== 0 && !fresh)) { FQ.sound.chime('soft'); FQ.buzz(200); }
@@ -334,6 +341,66 @@
     repeat = setInterval(() => { if (++n > 6) return stopRepeat(); FQ.sound.chime('call'); FQ.buzz([300, 120, 300]); }, 25000);
   }
   function stopRepeat() { if (repeat) { clearInterval(repeat); repeat = null; } }
+
+  /* ---------- pre-order (menu, cart and payment live in o-shop.js) ---------- */
+  const PRE = `
+      <div class="o-pre" id="pre" hidden>
+        <div id="pre-order"></div>
+        <section class="q-card o-invite" id="pre-invite" hidden>
+          <div class="o-invite-pics" aria-hidden="true">
+            <img src="../img/cut-onde-onde.webp" alt=""><img src="../img/cut-dubai-chocolate.webp" alt=""><img src="../img/cut-rose-lychee.webp" alt="">
+          </div>
+          <h2 class="q-h">hungry already?</h2>
+          <p>Order your cakes and food now. We start making them when your table is called, so they're fresh when you sit down.</p>
+          <button class="q-btn is-wide" id="pre-open" type="button">see the menu</button>
+        </section>
+      </div>`;
+  let preView = null, follow = null;
+
+  function preFollow() {
+    const host = $('#pre-order');
+    if (!host) return null;
+    if (follow && follow.host === host) return follow;
+    follow = FO.follow(host, () => (my && my.order ? { id: my.order.id, token: my.order.token, branch: my.branch } : null), {
+      back: payBack(),
+      forget: () => { if (my && my.order) { delete my.order; saveMy(); } },
+      onChange: v => { if (v.stage === 'kitchen' || v.stage === 'ready') { FQ.sound.chime('soft'); FQ.buzz(120); } }
+    });
+    return follow;
+  }
+  // where HitPay sends the customer back to: this page, which then checks the payment
+  const payBack = () => C.publicBase + '?b=' + encodeURIComponent(my.branch) + '&paid=1';
+
+  async function paintPre(t) {
+    const box = $('#pre');
+    if (!box || !window.FO || !FO.ready() || !my) return;
+    const meta = await FO.menu(my.branch).catch(() => null);
+    const inv = $('#pre-invite');
+    preView = my.order ? await preFollow().paint() : null;
+    if (!preView) { const f = $('#pre-order'); if (f) f.innerHTML = ''; }
+    // invite to pre-order: while waiting or just called, if ordering is on for this branch
+    const invite = !preView && inv && FO.enabled(meta) && ['waiting', 'called'].includes(t.status) && !(meta.window && meta.window.paused);
+    if (inv) inv.hidden = !invite;
+    box.hidden = !preView && !invite;
+  }
+
+  function openShop(t) {
+    FQ.sound.unlock();
+    const sh = FO.sheet(`
+      <header class="o-sh-top is-sticky">
+        <div><p class="q-quiet">${esc(t.branch.name)}</p><h2 class="q-h">order ahead</h2></div>
+        <button class="o-x" type="button" data-close aria-label="Close">×</button>
+      </header>
+      <p class="o-lead">Pay now and it's made when your table is called. Leave the queue before then and you get your money back.</p>
+      <div id="shop"><p class="q-fine">Loading the menu…</p></div>`, { full: true, label: 'Menu' });
+    FO.menu(my.branch).then(meta => {
+      FO.shop($('#shop', sh.el), {
+        branch: my.branch, source: 'queue', meta, ticket: { id: my.id, token: my.token }, back: payBack(),
+        onCreated: ref => { my.order = { id: ref.id, token: ref.token }; saveMy(); },
+        onPaid: () => { sh.close(); FQ.sound.chime('soft'); render(); }
+      });
+    }).catch(e => { $('#shop', sh.el).innerHTML = `<p class="o-err">${esc(FO.say(e))}</p>`; });
+  }
 
   /* ---------- router ---------- */
   async function render() {

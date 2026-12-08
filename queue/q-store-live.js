@@ -15,7 +15,8 @@
   const headers = { 'Content-Type': 'application/json', apikey: B.key };
   if (/^eyJ/.test(B.key)) headers.Authorization = 'Bearer ' + B.key; // older JWT-style keys
   const SESSION = 'fq-staff';
-  const KNOWN = ['no-branch', 'paused', 'closed', 'already', 'bad-input', 'busy', 'gone', 'auth', 'pin', 'locked', 'bad-action'];
+  const KNOWN = ['no-branch', 'paused', 'closed', 'already', 'bad-input', 'busy', 'gone', 'auth', 'pin', 'locked', 'bad-action',
+    'empty', 'menu-changed', 'sold-out', 'bad-time', 'not-ready']; // the last four come from the orders functions
   const listeners = new Set();
 
   /* ---------- calls ---------- */
@@ -157,6 +158,21 @@
     },
     setOpen(bid, open) { return rpc('fq_set_open', { p_session: token(), p_open: !!open }).then(done('open')); },
 
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+
+    // used by the ordering screens (o-*.js): the same calls, channel and staff session
+    rpc, want, token,
+    // Supabase Edge Functions (payments). Answers {error} instead of throwing on a known problem.
+    async fn(name, body) {
+      let r;
+      try {
+        r = await fetch(base + '/functions/v1/' + name, { method: 'POST', headers, body: JSON.stringify(body || {}), cache: 'no-store' });
+      } catch (e) { throw new Error('offline'); }
+      const out = await r.json().catch(() => null);
+      if (r.status === 404) throw new Error('not-ready');
+      if (!out) throw new Error('server');
+      if (out.error) throw new Error(KNOWN.includes(out.error) ? out.error : 'server');
+      return out;
+    }
   };
 })();
