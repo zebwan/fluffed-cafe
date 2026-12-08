@@ -284,7 +284,9 @@
   }
 
   const waited = t => (FQ.ago(t.joinedAt) === 'just now' ? 'just joined' : 'waiting ' + FQ.ago(t.joinedAt));
-  const needsReminder = t => t.status === 'waiting' && t.nearAt && !t.nearQuiet && t.phone && !t.waNearAt;
+  // automatic WhatsApp (when the café's WhatsApp API is set up): t.wa = { near|ready|released: 'pending'|'sent'|'failed' }
+  const wa = (t, k) => (t.wa && t.wa[k]) || '';
+  const needsReminder = t => t.status === 'waiting' && t.nearAt && !t.nearQuiet && t.phone && !t.waNearAt && !['sent', 'pending'].includes(wa(t, 'near'));
   const nearMsg = (t, cfg) => `Hi ${t.name}, your table at Fluffed ${cfg.name} is almost ready (about ${C.queue.nearMins} min). Please make your way back to the café now. Your number is ${t.code}. Once your table is ready we'll hold it for ${C.queue.holdMins} minutes.`;
 
   function row(t, cfg, animate) {
@@ -294,8 +296,12 @@
       bits.push(waited(t));
       if (t.ahead === 0) bits.push('<span class="s-flag">next for this table size</span>');
       if (t.nearAt && !t.nearQuiet) {
-        bits.push(t.waNearAt ? '<span class="s-ok">reminder sent ✓</span>'
-          : t.phone ? '<span class="s-flag is-hot">almost ready, send a reminder</span>' : '<span class="s-flag">almost ready (no phone)</span>');
+        bits.push(wa(t, 'near') === 'sent' ? '<span class="s-ok">almost ready · WhatsApp sent ✓</span>'
+          : wa(t, 'near') === 'pending' ? '<span>almost ready · sending WhatsApp…</span>'
+          : t.waNearAt ? '<span class="s-ok">reminder sent ✓</span>'
+          : !t.phone ? '<span class="s-flag">almost ready (no phone)</span>'
+          : wa(t, 'near') === 'failed' ? '<span class="s-flag is-hot">WhatsApp didn\'t go through, tap remind</span>'
+          : '<span class="s-flag is-hot">almost ready, send a reminder</span>');
       }
       acts = (needsReminder(t) ? `<a class="s-btn is-ghost" href="${FQ.waLink(t.phone, nearMsg(t, cfg))}" target="_blank" rel="noopener" data-near="${t.id}" data-code="${esc(t.code)}">${WA_ICON}remind</a>` : '') +
         `<button class="s-btn" type="button" data-act="call" data-id="${t.id}" data-code="${esc(t.code)}">call</button>`;
@@ -303,6 +309,8 @@
       bits.push('called ' + (FQ.ago(t.calledAt) === 'just now' ? 'just now' : FQ.ago(t.calledAt) + ' ago'));
       if (t.calls > 1) bits.push('<span class="s-flag">called ' + t.calls + '×</span>');
       if (t.ackAt) bits.push('<span class="s-ok">on the way ✓</span>');
+      if (wa(t, 'ready') === 'sent') bits.push('<span class="s-ok">WhatsApp sent ✓</span>');
+      if (wa(t, 'ready') === 'failed') bits.push('<span class="s-flag is-hot">WhatsApp didn\'t go through</span>');
       if (t.holdUntil) {
         const left = Math.ceil((t.holdUntil - Date.now()) / 60000);
         bits.push(left > 0 ? `<span class="${left <= 5 ? 's-flag is-hot' : ''}">held until ${FQ.clock(t.holdUntil)} · ${left} min left</span>` : '<span class="s-flag is-hot">hold time is up</span>');
@@ -315,7 +323,7 @@
         <button class="s-btn is-ghost" type="button" data-act="recall" data-id="${t.id}" data-code="${esc(t.code)}">call again</button>
         <button class="s-btn is-quiet" type="button" data-act="skip" data-id="${t.id}" data-code="${esc(t.code)}">no-show</button>`;
     } else {
-      const word = t.status === 'skipped' && t.autoDone ? 'released after ' + C.queue.holdMins + ' min'
+      const word = t.status === 'skipped' && t.autoDone ? 'released after ' + C.queue.holdMins + ' min' + (wa(t, 'released') === 'sent' ? ', told on WhatsApp' : '')
         : { seated: 'seated', skipped: 'no-show', cancelled: 'left the queue' }[t.status];
       bits.push(word + (t.doneAt ? ' · ' + FQ.ago(t.doneAt) + (FQ.ago(t.doneAt) === 'just now' ? '' : ' ago') : ''));
       if (t.firstCalledAt) bits.push('waited ' + Math.max(1, Math.round((t.firstCalledAt - t.joinedAt) / 60000)) + ' min');

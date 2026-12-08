@@ -91,7 +91,7 @@
         <div>
           <label class="q-label" for="f-phone">phone number</label>
           <input class="q-input" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012 345 6789" maxlength="16" required>
-          <small class="q-hint" id="phone-hint">We'll WhatsApp you when your table is ready.</small>
+          <small class="q-hint" id="phone-hint">Fluffed will WhatsApp you on this number when your table is almost ready.</small>
         </div>
         <div>
           <span class="q-label">how many of you?</span>
@@ -147,7 +147,7 @@
     });
     form.addEventListener('input', e => {
       e.target.classList.remove('is-bad');
-      if (e.target.name === 'phone') $('#phone-hint').textContent = 'We\'ll WhatsApp you when your table is ready.';
+      if (e.target.name === 'phone') $('#phone-hint').textContent = 'Fluffed will WhatsApp you on this number when your table is almost ready.';
     });
     form.addEventListener('submit', async e => {
       e.preventDefault();
