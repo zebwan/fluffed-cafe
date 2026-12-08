@@ -336,26 +336,195 @@ window.FO = window.FO || {};
   // Resolves with the paid order, or null if the customer closed the payment.
   FO.pay = (ord, opts) => (ord.payMode === 'hitpay' ? hitpay(ord, opts || {}) : testPay(ord));
 
+  /* ---------- pretend checkout (test mode) ----------
+     Walks through what paying will feel like: pick a way to pay, a short wait, "payment received".
+     Never asks for card or bank details and charges nothing: the last step only calls fo_pay_test.
+     When HitPay is switched on, its own page takes over (hitpay() below). */
+  const CO_ICONS = {
+    fpx: '<path d="M4 10h16M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/>',
+    qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2M18 14h2"/>',
+    card: '<path d="M3 6h18v12H3zM3 10h18M6 15h4"/>',
+    wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9H4zM4 7l11-3v3M16 12.5h4"/>'
+  };
+  const CO_WAYS = [
+    { id: 'fpx', name: 'online banking', sub: 'FPX, straight from your bank account' },
+    { id: 'qr', name: 'DuitNow QR', sub: 'scan with any banking or e-wallet app' },
+    { id: 'card', name: 'credit or debit card', sub: 'Visa, Mastercard' },
+    { id: 'wallet', name: 'e-wallet', sub: "Touch 'n Go, GrabPay, Boost, ShopeePay" }
+  ];
+  const CO_BANKS = ['Maybank2u', 'CIMB Clicks', 'Public Bank', 'RHB', 'Hong Leong', 'AmBank', 'Bank Islam', 'BSN'];
+  const CO_WALLETS = ["Touch 'n Go eWallet", 'GrabPay', 'Boost', 'ShopeePay'];
+  const coIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${CO_ICONS[id]}</svg>`;
+
+  // a QR-looking pattern (finder squares + modules from the order id); it encodes nothing
+  function fakeQr(seed) {
+    const N = 25; let h = 2166136261;
+    for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
+    const finder = (x, y) => x < 7 && y < 7 || x >= N - 7 && y < 7 || x < 7 && y >= N - 7;
+    let d = '';
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (finder(x, y)) continue;
+      if (x > 8 && x < 16 && y > 9 && y < 15) continue; // room for the "test" tag
+      if (rnd() < 0.48) d += `M${x} ${y}h1v1h-1z`;
+    }
+    const eye = (x, y) => `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`;
+    return `<svg viewBox="-2 -2 ${N + 4} ${N + 4}" aria-hidden="true"><path fill-rule="evenodd" d="${eye(0, 0)}${eye(N - 7, 0)}${eye(0, N - 7)}${d}"/></svg>`;
+  }
+
   function testPay(ord) {
     return new Promise(resolve => {
-      let done = false;
+      let done = false, timer = 0, busy = false;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const amount = FO.rm2(ord.total);
       const sh = FO.sheet(`
-        <div class="o-testpay">
-          <span class="o-testpay-tag">test payment</span>
-          <h2 class="q-h">pay <span class="q-keep">${FO.rm2(ord.total)}</span></h2>
-          <p>Once HitPay is connected, its payment page opens here: FPX online banking, DuitNow QR, cards and e-wallets. Nothing is charged in test mode.</p>
-          <p class="o-err" role="alert"></p>
-          <button class="q-btn is-wide" type="button" data-ok>${payLabel(ord.total)} (test)</button>
-          <button class="q-link" type="button" data-close>not now</button>
-        </div>`, { label: 'Test payment', onClose: () => { if (!done) resolve(null); } });
-      const ok = $('[data-ok]', sh.el);
-      ok.addEventListener('click', async () => {
-        ok.disabled = true;
+        <div class="o-co">
+          <header class="o-co-top">
+            <button class="o-co-back" type="button" aria-label="Back" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="o-co-amt">
+              <span class="o-co-to">paying Fluffed <span class="o-test">test</span></span>
+              <b class="q-keep">${amount}</b>
+            </div>
+            <button class="o-x" type="button" data-close aria-label="Close">×</button>
+          </header>
+          <div class="o-co-stage"></div>
+          <p class="o-co-foot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z"/></svg>
+            Test checkout: nothing is charged and no card or bank details are asked for.</p>
+        </div>`, { label: 'Checkout', onClose: () => { clearInterval(timer); if (!done) resolve(null); } });
+      const stage = $('.o-co-stage', sh.el), back = $('.o-co-back', sh.el);
+      let backTo = null;
+
+      // swap the step in the middle: old slides out, new slides in, the sheet grows or shrinks to fit
+      function show(html, dir, onBack) {
+        clearInterval(timer);
+        backTo = onBack || null;
+        back.classList.toggle('is-on', !!onBack);
+        back.tabIndex = onBack ? 0 : -1;
+        const old = stage.firstElementChild;
+        const next = document.createElement('div');
+        next.className = 'o-co-step';
+        next.innerHTML = html;
+        if (!old || calm) { stage.replaceChildren(next); return next; }
+        const h0 = stage.offsetHeight;
+        old.style.cssText = 'position:absolute;left:0;right:0;top:0';
+        stage.appendChild(next);
+        const h1 = next.offsetHeight;
+        stage.classList.add('is-moving');
+        old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-36 * dir}px)` }],
+          { duration: 170, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' }).onfinish = () => old.remove();
+        next.animate([{ opacity: 0, transform: `translateX(${44 * dir}px)` }, { opacity: 1, transform: 'none' }],
+          { duration: 460, delay: 90, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'backwards' });
+        stage.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: 'cubic-bezier(.2,1,.3,1)' })
+          .onfinish = () => stage.classList.remove('is-moving');
+        return next;
+      }
+      back.addEventListener('click', () => { if (backTo && !busy) backTo(); });
+
+      const opts = (list, attr) => list.map((x, i) => `<button class="o-co-tile" type="button" ${attr}="${i}" style="--i:${i}">${esc(x)}</button>`).join('');
+
+      function ways(dir) {
+        const el = show(`
+          <h3 class="o-co-h">how would you like to pay?</h3>
+          <div class="o-co-ways">${CO_WAYS.map((w, i) => `
+            <button class="o-co-way" type="button" data-way="${w.id}" style="--i:${i}">
+              <span class="o-co-ic">${coIcon(w.id)}</span>
+              <span class="o-co-wt"><b>${esc(w.name)}</b><small>${esc(w.sub)}</small></span>
+              <svg class="o-co-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>`).join('')}
+          </div>`, dir || 1, null);
+        el.addEventListener('click', e => {
+          const b = e.target.closest('[data-way]');
+          if (b) ({ fpx: bank, qr, card, wallet })[b.dataset.way]();
+        });
+      }
+
+      function bank() {
+        const el = show(`
+          <h3 class="o-co-h">choose your bank</h3>
+          <div class="o-co-tiles">${opts(CO_BANKS, 'data-bank')}</div>
+          <p class="o-co-note">In the real checkout your bank's own page opens next, and you approve it there.</p>`, 1, () => ways(-1));
+        el.addEventListener('click', e => {
+          const b = e.target.closest('[data-bank]');
+          if (b) wait('Opening ' + CO_BANKS[b.dataset.bank] + '…', 'Your bank would ask you to log in and approve ' + amount + '.', CO_BANKS[b.dataset.bank], bank);
+        });
+      }
+
+      function wallet() {
+        const el = show(`
+          <h3 class="o-co-h">choose your e-wallet</h3>
+          <div class="o-co-tiles">${opts(CO_WALLETS, 'data-wallet')}</div>
+          <p class="o-co-note">In the real checkout the e-wallet app opens, or you scan its code.</p>`, 1, () => ways(-1));
+        el.addEventListener('click', e => {
+          const b = e.target.closest('[data-wallet]');
+          if (b) wait('Opening ' + CO_WALLETS[b.dataset.wallet] + '…', 'You would confirm ' + amount + ' in the app.', CO_WALLETS[b.dataset.wallet], wallet);
+        });
+      }
+
+      function qr() {
+        const el = show(`
+          <h3 class="o-co-h">scan to pay</h3>
+          <div class="o-co-qr">${fakeQr(ord.id)}<span class="o-test">test</span></div>
+          <p class="o-co-note">Open any banking or e-wallet app and scan. This test code does nothing if you scan it.</p>
+          <p class="o-co-timer">code expires in <b>10:00</b></p>
+          <button class="q-btn is-wide" type="button" data-paid>i've paid</button>`, 1, () => ways(-1));
+        const left = Date.now() + 600000, t = $('.o-co-timer b', el);
+        timer = setInterval(() => {
+          const s = Math.max(0, Math.round((left - Date.now()) / 1000));
+          t.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        }, 1000);
+        $('[data-paid]', el).addEventListener('click', () => wait('Checking your payment…', 'This takes a few seconds once your app says it went through.', 'DuitNow QR', qr));
+      }
+
+      function card() {
+        const el = show(`
+          <h3 class="o-co-h">pay by card</h3>
+          <div class="o-co-card"><span class="o-co-chip"></span><span class="o-co-num">•••• •••• •••• 4242</span>
+            <span class="o-co-cardfoot"><span>test card</span><span>12 / 30</span></span></div>
+          <p class="o-co-note">In the real checkout you type your card on the payment company's secure page, never on Fluffed's site. Your bank may ask you to approve it in its app.</p>
+          <button class="q-btn is-wide" type="button" data-pay>${payLabel(ord.total)}</button>`, 1, () => ways(-1));
+        $('[data-pay]', el).addEventListener('click', () => wait('Checking with your bank…', 'Please don\'t close this page.', 'card', card));
+      }
+
+      // the short wait a real payment has, then the test payment itself
+      async function wait(title, sub, via, again) {
+        busy = true;
+        show(`
+          <div class="o-co-wait">
+            <span class="o-co-spin" aria-hidden="true"></span>
+            <h3 class="o-co-h">${esc(title)}</h3>
+            <p class="o-co-note">${esc(sub)}</p>
+          </div>`, 1, null);
+        const pause = new Promise(r => setTimeout(r, calm ? 600 : 1900));
         try {
-          const v = await S.rpc('fo_pay_test', { p_id: ord.id, p_token: ord.token });
-          done = true; sh.close(); resolve(v);
-        } catch (e) { ok.disabled = false; $('.o-err', sh.el).textContent = FO.say(e); }
-      });
+          const [v] = await Promise.all([S.rpc('fo_pay_test', { p_id: ord.id, p_token: ord.token }), pause]);
+          busy = false;
+          paid(v, via);
+        } catch (e) {
+          busy = false;
+          const el = show(`
+            <div class="o-co-wait">
+              <h3 class="o-co-h">that didn't go through</h3>
+              <p class="o-err" role="alert">${esc(FO.say(e))}</p>
+              <button class="q-btn is-wide" type="button" data-again>try again</button>
+            </div>`, -1, () => ways(-1));
+          $('[data-again]', el).addEventListener('click', again);
+        }
+      }
+
+      function paid(v, via) {
+        done = true;
+        show(`
+          <div class="o-co-wait is-done">
+            <svg class="o-co-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L38 19"/></svg>
+            <h3 class="o-co-h">payment received</h3>
+            <p class="o-co-note"><span class="q-keep">${amount}</span> by ${esc(via)} · test, nothing charged</p>
+          </div>`, 1, null);
+        $('.o-x', sh.el).blur();
+        setTimeout(() => { sh.close(); resolve(v); }, calm ? 900 : 1700);
+      }
+
+      ways(1);
     });
   }
 
