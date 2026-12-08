@@ -27,7 +27,11 @@ window.FQ = window.FQ || {};
 
     // Online queue window, unless a branch sets its own:
     // opens when the café opens, stops taking new names 45 min before closing.
-    queue: { earlyJoinMins: 0, lastJoinMins: 45 },
+    // nearMins: when a group's estimated wait drops to this, they get the "almost ready" alert
+    //           (on their page, and staff get a one-tap WhatsApp reminder).
+    // holdMins: a called table is held this long from the first call, then released automatically.
+    // The database has the same numbers per branch (fq.branches near_mins, hold_mins).
+    queue: { earlyJoinMins: 0, lastJoinMins: 45, nearMins: 15, holdMins: 30 },
 
     branches: [
       {

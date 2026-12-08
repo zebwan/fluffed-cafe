@@ -13,7 +13,7 @@
     const m = Math.floor((Date.now() - t) / 60000);
     return m < 1 ? 'just now' : m === 1 ? '1 min' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
   };
-  FQ.clock = () => new Intl.DateTimeFormat('en-MY', { timeZone: C.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date()).toLowerCase();
+  FQ.clock = ms => new Intl.DateTimeFormat('en-MY', { timeZone: C.timezone, hour: 'numeric', minute: '2-digit' }).format(ms ? new Date(ms) : new Date()).toLowerCase();
 
   /* Opening hours (café local time). Phases for the online queue:
      before = not open yet, open = taking names, last = still open but past the last online

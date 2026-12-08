@@ -18,13 +18,39 @@
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* corrupt: start again */ }
     if (!s || s.v !== 1) s = { v: 1, branches: {} };
+    let changed = false;
     C.branches.forEach(b => {
       if (!s.branches[b.id]) s.branches[b.id] = freshBranch();
       const st = s.branches[b.id];
       if (st.day !== today()) { st.day = today(); st.seq = { A: 0, B: 0, C: 0 }; st.tickets = []; }
+      if (tick(st)) changed = true;
     });
+    if (changed) write(s, { type: 'tick' });
     return s;
   }
+
+  /* The clock rules (the database runs the same ones every minute):
+     a called table nobody came for is released holdMins after the first call, and a waiting
+     group whose estimated wait drops to nearMins is marked "almost ready". */
+  const Q = () => C.queue;
+  function tick(st) {
+    let changed = false;
+    const now = Date.now();
+    st.tickets.forEach(t => {
+      if (t.status === 'called' && t.holdFrom && now - t.holdFrom > Q().holdMins * 60000) {
+        setStatus(t, 'skipped'); t.autoDone = true; changed = true;
+      }
+    });
+    st.tickets.forEach(t => {
+      if (t.status === 'waiting' && !t.nearAt && estimate(st, t).mins <= Q().nearMins) { t.nearAt = now; changed = true; }
+    });
+    return changed;
+  }
+  function estimate(st, t) {
+    const ahead = st.tickets.filter(x => x.letter === t.letter && x.status === 'waiting' && x.n < t.n).length;
+    return { ahead, mins: Math.round(perGroup(st, t.letter) * ahead) };
+  }
+  const holdUntil = t => (t.holdFrom ? t.holdFrom + Q().holdMins * 60000 : null);
   function write(s, ev) {
     localStorage.setItem(KEY, JSON.stringify(s));
     const msg = Object.assign({ at: Date.now() }, ev);
@@ -77,12 +103,13 @@
   }
 
   function view(bid, st, t) {
-    const ahead = st.tickets.filter(x => x.letter === t.letter && x.status === 'waiting' && x.joinedAt < t.joinedAt).length;
+    const ahead = estimate(st, t).ahead;
     const inLine = st.tickets.filter(x => x.letter === t.letter && x.calledAt).sort((a, b) => b.calledAt - a.calledAt)[0];
     return {
       id: t.id, code: t.code, letter: t.letter, name: t.name, pax: t.pax, status: t.status,
       calls: t.calls, calledAt: t.calledAt, ackAt: t.ackAt, joinedAt: t.joinedAt,
       ahead, mins: Math.round(perGroup(st, t.letter) * ahead),
+      near: !!t.nearAt && !t.nearQuiet, holdUntil: holdUntil(t), autoDone: !!t.autoDone,
       nowCalling: inLine ? inLine.code : null,
       branch: { id: bid, name: branchCfg(bid).name }
     };
@@ -99,6 +126,8 @@
       status: 'waiting', source, joinedAt: Date.now(), calls: 0
     };
     st.tickets.push(t);
+    // already a short wait when they join: no "almost ready" message needed
+    if (estimate(st, t).mins <= Q().nearMins) { t.nearAt = Date.now(); t.nearQuiet = true; }
     return t;
   }
 
@@ -145,7 +174,7 @@
     signIn(bid, pin) { return pin === C.demo.pin && branchCfg(bid) ? ok({ branch: bid }) : fail('pin'); },
     list(bid) {
       const s = read(); const st = s.branches[bid];
-      return ok(st.tickets.map(t => Object.assign({}, t, t.status === 'waiting' ? view(bid, st, t) : {})));
+      return ok(st.tickets.map(t => Object.assign({}, t, { holdUntil: holdUntil(t), canUndo: !!t.prev }, t.status === 'waiting' ? estimate(st, t) : {})));
     },
     act(bid, id, action) {
       const s = read(); const st = s.branches[bid]; const t = st.tickets.find(x => x.id === id);
@@ -154,11 +183,15 @@
         t.prev = { status: t.status, calledAt: t.calledAt };
         t.status = 'called'; t.calledAt = Date.now(); t.calls += 1;
         if (!t.firstCalledAt) t.firstCalledAt = t.calledAt;
-      } else if (action === 'seat') setStatus(t, 'seated');
+        if (!t.holdFrom) t.holdFrom = t.calledAt;
+      } else if (action === 'near-sent') t.waNearAt = Date.now();
+      else if (action === 'seat') setStatus(t, 'seated');
       else if (action === 'skip') setStatus(t, 'skipped');
       else if (action === 'undo' && t.prev) {
         t.status = t.prev.status; t.calledAt = t.prev.calledAt; t.prev = null; t.doneAt = null;
-        if (t.status === 'waiting') { t.calls = 0; t.firstCalledAt = null; t.ackAt = null; }
+        if (t.status === 'waiting') { t.calls = 0; t.firstCalledAt = null; t.ackAt = null; t.holdFrom = null; }
+        else if (t.autoDone) t.holdFrom = Date.now(); // they turned up after all: hold again
+        t.autoDone = false;
       } else return fail('bad-action');
       write(s, { type: action, branch: bid, code: t.code });
       return ok();

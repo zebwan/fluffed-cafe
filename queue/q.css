@@ -206,6 +206,7 @@ a { color: inherit; }
 .s-who p { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; color: var(--soft); }
 .s-who .s-flag { color: var(--navy); font-weight: 600; }
 .s-who .s-ok { color: #2f7d47; font-weight: 600; }
+.s-who .s-flag.is-hot { padding: 1px 9px; border-radius: 999px; background: var(--pink-soft); }
 .s-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--navy); color: var(--cream); cursor: pointer; text-decoration: none; font: 700 19px/1 var(--display); letter-spacing: 1px; text-transform: lowercase; box-shadow: 3px 3px 0 var(--sky); transition: transform .35s var(--spring), box-shadow .35s var(--spring); white-space: nowrap; }
 .s-btn:hover, .s-btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--sky); }
@@ -333,3 +334,4 @@ a { color: inherit; }
   background: var(--navy); color: var(--cream); font: 600 14px/1.2 var(--body);
   transform: translate(-50%, 140%); visibility: hidden; transition: transform .3s, visibility 0s .3s; }
 .q-net.is-on { transform: translate(-50%, 0); visibility: visible; transition: transform .3s; }
+.q-call .q-hold b { color: var(--sky); font-weight: 700; }

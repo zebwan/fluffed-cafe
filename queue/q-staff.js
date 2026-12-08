@@ -15,12 +15,16 @@
 
   const WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.3-.5-.4Z"/></svg>';
 
+  let undoUntil = 0;
   function toast(msg, undo) {
+    // never cover a toast that still offers "undo": show this one right after it
+    if (!undo && Date.now() < undoUntil) { setTimeout(() => toast(msg), undoUntil - Date.now() + 300); return; }
+    if (undo) undoUntil = Date.now() + 6000;
     const el = $('#toast');
     el.innerHTML = esc(msg) + (undo ? ' <button class="q-link" type="button" style="color:var(--sky);padding:0 0 0 10px">undo</button>' : '');
     el.classList.add('is-on');
     const b = el.querySelector('button');
-    if (b) b.onclick = () => { undo(); el.classList.remove('is-on'); };
+    if (b) b.onclick = () => { undo(); undoUntil = 0; el.classList.remove('is-on'); };
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('is-on'), undo ? 6000 : 3500);
   }
@@ -146,7 +150,13 @@
     $('#signout').addEventListener('click', () => { localStorage.removeItem(SESSION); session = null; location.href = 'staff.html?b=' + encodeURIComponent(bid); });
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; paint(true); } });
     $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-size]'); if (b) { size = b.dataset.size; paint(true); } });
-    app.addEventListener('click', e => { FQ.sound.unlock(); const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id, b.dataset.code); });
+    app.addEventListener('click', e => {
+      FQ.sound.unlock();
+      const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id, b.dataset.code);
+      // "remind" opens WhatsApp with the message ready; we note it as sent so the row stops asking
+      const n = e.target.closest('[data-near]');
+      if (n) S.act(bid, n.dataset.near, 'near-sent').then(() => toast('Reminder for ' + n.dataset.code + ' is open in WhatsApp. Press send there.'));
+    });
 
     const wf = $('#walkin');
     wf.addEventListener('click', e => {
@@ -247,6 +257,21 @@
         toast('New in the queue: ' + t.code + ' · ' + t.name + ', ' + t.pax + ' pax');
       }
 
+      // groups that just became "almost ready" and still need their WhatsApp reminder
+      const due = all.filter(t => needsReminder(t) && !known.has(t.id + 'near'));
+      all.forEach(t => { if (t.nearAt) known.add(t.id + 'near'); });
+      // tables released by the hold rule
+      const gone = all.filter(t => t.status === 'skipped' && t.autoDone && !known.has(t.id + 'auto'));
+      all.forEach(t => { if (t.autoDone) known.add(t.id + 'auto'); });
+      if (gone.length && !first) {
+        const t = gone[gone.length - 1];
+        toast(t.code + ' released: not seated within ' + C.queue.holdMins + ' min.', () => S.act(bid, t.id, 'undo'));
+      }
+      if (due.length && !first) {
+        FQ.sound.chime('ding');
+        toast(due.map(t => t.code).join(', ') + (due.length > 1 ? ' are' : ' is') + ' about ' + C.queue.nearMins + ' min from their table. Tap "remind" to WhatsApp them.');
+      }
+
       // today
       const servedWaits = all.filter(t => t.firstCalledAt).map(t => (t.firstCalledAt - t.joinedAt) / 60000);
       const avg = servedWaits.length ? Math.round(servedWaits.reduce((a, c) => a + c, 0) / servedWaits.length) : null;
@@ -259,6 +284,8 @@
   }
 
   const waited = t => (FQ.ago(t.joinedAt) === 'just now' ? 'just joined' : 'waiting ' + FQ.ago(t.joinedAt));
+  const needsReminder = t => t.status === 'waiting' && t.nearAt && !t.nearQuiet && t.phone && !t.waNearAt;
+  const nearMsg = (t, cfg) => `Hi ${t.name}, your table at Fluffed ${cfg.name} is almost ready (about ${C.queue.nearMins} min). Please make your way back to the café now. Your number is ${t.code}. Once your table is ready we'll hold it for ${C.queue.holdMins} minutes.`;
 
   function row(t, cfg, animate) {
     const bits = [t.pax + ' pax'];
@@ -266,19 +293,30 @@
     if (t.status === 'waiting') {
       bits.push(waited(t));
       if (t.ahead === 0) bits.push('<span class="s-flag">next for this table size</span>');
-      acts = `<button class="s-btn" type="button" data-act="call" data-id="${t.id}" data-code="${esc(t.code)}">call</button>`;
+      if (t.nearAt && !t.nearQuiet) {
+        bits.push(t.waNearAt ? '<span class="s-ok">reminder sent ✓</span>'
+          : t.phone ? '<span class="s-flag is-hot">almost ready, send a reminder</span>' : '<span class="s-flag">almost ready (no phone)</span>');
+      }
+      acts = (needsReminder(t) ? `<a class="s-btn is-ghost" href="${FQ.waLink(t.phone, nearMsg(t, cfg))}" target="_blank" rel="noopener" data-near="${t.id}" data-code="${esc(t.code)}">${WA_ICON}remind</a>` : '') +
+        `<button class="s-btn" type="button" data-act="call" data-id="${t.id}" data-code="${esc(t.code)}">call</button>`;
     } else if (t.status === 'called') {
       bits.push('called ' + (FQ.ago(t.calledAt) === 'just now' ? 'just now' : FQ.ago(t.calledAt) + ' ago'));
       if (t.calls > 1) bits.push('<span class="s-flag">called ' + t.calls + '×</span>');
       if (t.ackAt) bits.push('<span class="s-ok">on the way ✓</span>');
-      const msg = `Hi ${t.name}, your table at Fluffed ${cfg.name} is ready! Please come to the counter and show your number ${t.code}. See you soon.`;
+      if (t.holdUntil) {
+        const left = Math.ceil((t.holdUntil - Date.now()) / 60000);
+        bits.push(left > 0 ? `<span class="${left <= 5 ? 's-flag is-hot' : ''}">held until ${FQ.clock(t.holdUntil)} · ${left} min left</span>` : '<span class="s-flag is-hot">hold time is up</span>');
+      }
+      const msg = `Hi ${t.name}, your table at Fluffed ${cfg.name} is ready! Please come to the counter and show your number ${t.code}.` +
+        (t.holdUntil ? ` We'll hold it until ${FQ.clock(t.holdUntil)}.` : ' See you soon.');
       acts = `
         <button class="s-btn" type="button" data-act="seat" data-id="${t.id}" data-code="${esc(t.code)}">seated</button>
         ${t.phone ? `<a class="s-btn is-ghost" href="${FQ.waLink(t.phone, msg)}" target="_blank" rel="noopener">${WA_ICON}whatsapp</a>` : ''}
         <button class="s-btn is-ghost" type="button" data-act="recall" data-id="${t.id}" data-code="${esc(t.code)}">call again</button>
         <button class="s-btn is-quiet" type="button" data-act="skip" data-id="${t.id}" data-code="${esc(t.code)}">no-show</button>`;
     } else {
-      const word = { seated: 'seated', skipped: 'no-show', cancelled: 'left the queue' }[t.status];
+      const word = t.status === 'skipped' && t.autoDone ? 'released after ' + C.queue.holdMins + ' min'
+        : { seated: 'seated', skipped: 'no-show', cancelled: 'left the queue' }[t.status];
       bits.push(word + (t.doneAt ? ' · ' + FQ.ago(t.doneAt) + (FQ.ago(t.doneAt) === 'just now' ? '' : ' ago') : ''));
       if (t.firstCalledAt) bits.push('waited ' + Math.max(1, Math.round((t.firstCalledAt - t.joinedAt) / 60000)) + ' min');
       if (t.status !== 'cancelled') acts = `<button class="s-btn is-quiet" type="button" data-act="undo" data-id="${t.id}" data-code="${esc(t.code)}">undo</button>`;

@@ -177,7 +177,7 @@
   function ticketShell(t) {
     return `
       <article class="q-ticket" id="ticket">
-        <p class="q-next-band">you're next! please head back to the café</p>
+        <p class="q-next-band" id="band">you're next! please head back to the café</p>
         <div class="q-ticket-top">
           <p class="q-quiet">Your number at ${esc(t.branch.name)}</p>
           <div class="q-code">${esc(t.code)}</div>
@@ -252,6 +252,7 @@
       <h1 class="q-h">${t.calls > 1 ? 'we\'re calling you again!' : 'it\'s your turn!'}</h1>
       <div class="q-code">${esc(t.code)}</div>
       <p>Please come to the counter at ${esc(t.branch.name)} and show this number.</p>
+      ${t.holdUntil ? `<p class="q-hold">We'll hold your table until <b>${esc(FQ.clock(t.holdUntil))}</b>.</p>` : ''}
       ${t.ackAt ? '<p class="q-done">see you in a minute</p>' : '<button class="q-btn is-cream" id="ack" type="button">i\'m on my way</button>'}
       <button class="q-link" id="leave2" type="button" style="color:var(--cream)">can't make it? leave the queue</button>`;
     const ack = $('#ack');
@@ -271,7 +272,9 @@
     document.title = { seated: 'Enjoy', skipped: 'We missed you', cancelled: 'You left the queue' }[t.status] + ' · Fluffed';
     const copy = {
       seated: ['enjoy, ' + t.name.toLowerCase() + '.', 'Your table is ready. Have a lovely time at Fluffed.'],
-      skipped: ['we missed you', `We called ${t.code} but couldn't find you. If you're still nearby, join again or talk to our team at the counter.`],
+      skipped: ['we missed you', t.autoDone
+        ? `Your table was ready and we held it for ${C.queue.holdMins} minutes, so ${t.code} has been released. If you're still nearby, join again or talk to our team at the counter.`
+        : `We called ${t.code} but couldn't find you. If you're still nearby, join again or talk to our team at the counter.`],
       cancelled: ['you\'ve left the queue', 'No worries. Join again whenever you\'re ready.']
     }[t.status];
     mount('end:' + t.status + t.id, `
@@ -292,9 +295,11 @@
     if (fresh) {
       $('#leave').addEventListener('click', leave);
       $('#sound').addEventListener('click', () => { FQ.sound.unlock(); FQ.sound.chime('soft'); $('#sound').hidden = FQ.sound.on(); });
-      seen = { status: t.status, ahead: t.ahead, calls: t.calls };
+      seen = { status: t.status, ahead: t.ahead, calls: t.calls, hot: false };
     }
     $('#sound').hidden = FQ.sound.on();
+    // "hot" = almost ready (estimated wait down to nearMins) or next in line: time to head back
+    const hot = t.status === 'waiting' && (t.ahead === 0 || !!t.near);
 
     const aheadEl = $('#ahead');
     const txt = t.ahead === 0 ? 'you\'re next' : `<b>${t.ahead}</b> ${t.ahead === 1 ? 'group' : 'groups'} ahead of you`;
@@ -304,11 +309,12 @@
     }
     $('#now').textContent = t.nowCalling || 'not yet';
     $('#wait').textContent = t.ahead === 0 ? 'any minute' : FQ.aboutMins(t.mins);
-    $('#ticket').classList.toggle('is-next', t.status === 'waiting' && t.ahead === 0);
+    $('#band').textContent = t.ahead === 0 ? 'you\'re next! please head back to the café' : 'almost ready! please head back to the café';
+    $('#ticket').classList.toggle('is-next', hot);
     drawTrack(t);
 
     // what changed since last time
-    if (t.status === 'waiting' && t.ahead === 0 && seen.ahead !== 0 && !fresh) { FQ.sound.chime('soft'); FQ.buzz(200); }
+    if ((hot && !seen.hot && !fresh) || (t.status === 'waiting' && t.ahead === 0 && seen.ahead !== 0 && !fresh)) { FQ.sound.chime('soft'); FQ.buzz(200); }
     if (t.status === 'called') {
       const newCall = seen.status !== 'called' || t.calls !== seen.calls;
       callOverlay(t);
@@ -317,9 +323,9 @@
       if (!t.ackAt) startRepeat(); else stopRepeat();
     } else {
       closeOverlay(); stopRepeat();
-      document.title = t.ahead === 0 ? 'You\'re next · ' + t.code : t.code + ' · ' + t.ahead + ' ahead · Fluffed';
+      document.title = t.ahead === 0 ? 'You\'re next · ' + t.code : hot ? 'Almost ready · ' + t.code : t.code + ' · ' + t.ahead + ' ahead · Fluffed';
     }
-    seen = { status: t.status, ahead: t.ahead, calls: t.calls };
+    seen = { status: t.status, ahead: t.ahead, calls: t.calls, hot };
   }
 
   function startRepeat() {
