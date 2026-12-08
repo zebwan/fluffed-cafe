@@ -13,7 +13,11 @@ window.FQ = window.FQ || {};
     timezone: 'Asia/Kuala_Lumpur',
 
     // Live database (Supabase). Empty url = preview mode (data stays in this browser).
-    backend: { url: '', key: '' },
+    backend: {
+      url: 'https://vxhdczcpeiwpleflkkzw.supabase.co',
+      // Publishable key: made to be public. The database only answers through the fq_* functions.
+      key: 'sb_publishable_pKKZJ5MyVj7ci6cddIzuAg_N6_yhWd6'
+    },
 
     // Table sizes. Each size has its own line, so a table for two can be filled
     // without making a pair wait behind a party of eight.
