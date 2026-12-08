@@ -46,6 +46,12 @@ a { color: inherit; }
 .q-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; font: 700 16px/1 var(--display); letter-spacing: 1px; background: var(--sky-soft); color: var(--navy); white-space: nowrap; }
 .q-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #3f9a5a; }
 .q-pill.is-paused::before { background: #d9822b; }
+.q-pill.is-closed { background: var(--cream-deep); color: var(--soft); }
+.q-pill.is-closed::before { background: #a7a294; }
+.q-today { margin: 10px 0 0; font: 600 16px/1.3 var(--display); letter-spacing: 1px; color: rgba(251, 245, 232, .8); }
+.q-info { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; border-radius: 16px; background: rgba(251, 245, 232, .55); font-size: 14px; }
+.q-info p { margin: 0; }
+.q-info b { display: block; margin-bottom: 2px; font: 600 15px/1.2 var(--display); letter-spacing: 1px; }
 
 /* ---------- customer ---------- */
 .q-page { width: min(520px, 100%); margin: 0 auto; padding: 14px 14px 96px; display: flex; flex-direction: column; gap: 12px; }
@@ -307,7 +313,8 @@ a { color: inherit; }
 .p-steps div { padding: 5mm 4mm; border-radius: 4mm; background: var(--sky-soft); }
 .p-steps b { display: block; font: 700 5mm/1 var(--display); letter-spacing: 1px; color: var(--soft); }
 .p-steps span { display: block; margin-top: 2mm; font: 700 6mm/1.15 var(--display); letter-spacing: 1px; text-transform: lowercase; }
-.p-url { margin-top: 6mm; font-size: 3.2mm; color: var(--soft); }
+.p-hours { margin: 6mm 0 0; font: 600 4.6mm/1.3 var(--display); letter-spacing: .5px; }
+.p-url { margin-top: 2mm; font-size: 3.2mm; color: var(--soft); }
 @media print {
   @page { size: A4 portrait; margin: 0; }
   .p-body { background: none; }
@@ -320,3 +327,9 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* connection note (live mode) */
+.q-net { position: fixed; left: 50%; bottom: 16px; z-index: 60; margin: 0; padding: 8px 16px; border-radius: 999px;
+  background: var(--navy); color: var(--cream); font: 600 14px/1.2 var(--body);
+  transform: translate(-50%, 140%); visibility: hidden; transition: transform .3s, visibility 0s .3s; }
+.q-net.is-on { transform: translate(-50%, 0); visibility: visible; transition: transform .3s; }

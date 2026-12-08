@@ -131,6 +131,8 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
 @media (max-width: 809.98px) { .fl-qr { grid-template-columns: 96px 1fr; } .fl-qr-box { width: 96px; height: 96px; } }
 .fl-order-row.is-single { grid-template-columns: 1fr auto; padding-right: 16px; }
 [data-order-form] .fl-span { grid-column: 1 / -1; }
+/* a label longer than its column wraps instead of being cut off on small phones */
+[data-order-form] label > [data-framer-component-type="RichTextContainer"] > * { white-space: normal !important; }
 .fl-hint { margin: -2px 0 0; font: 600 14px/17px var(--fl-font); letter-spacing: 1px; color: var(--fl-navy); opacity: .75; }
 .fl-hp { position: absolute !important; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
 /* dropdowns wear the same 2px navy box as the text inputs */

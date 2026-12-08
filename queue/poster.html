@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/fonts.css">
-<link rel="stylesheet" href="q.css?v=7">
+<link rel="stylesheet" href="q.css?v=8">
 </head>
 <body class="p-body">
 <div class="p-bar">
@@ -25,11 +25,13 @@
     <div><b>Step 2</b><span>tell us how many of you</span></div>
     <div><b>Step 3</b><span>we'll call you when your table is ready</span></div>
   </div>
+  <p class="p-hours" id="p-hours"></p>
   <p class="p-url" id="p-url"></p>
 </article>
-<script src="q-config.js?v=7"></script>
-<script src="q-store.js?v=7"></script>
-<script src="q-common.js?v=7"></script>
+<script src="q-config.js?v=8"></script>
+<script src="q-store.js?v=8"></script>
+<script src="q-store-live.js?v=8"></script>
+<script src="q-common.js?v=8"></script>
 <script>
 (function () {
   const C = FQ.config, $ = FQ.$, esc = FQ.esc;
@@ -41,6 +43,7 @@
     const b = FQ.store.branchCfg(bid);
     $('#p-sub').textContent = 'Scan to join the queue at ' + b.name + '.';
     $('#p-qr').src = 'qr/' + encodeURIComponent(bid) + '.svg';
+    $('#p-hours').textContent = 'Online queue open during opening hours: ' + FQ.hours.week(b) + '.';
     $('#p-url').textContent = C.publicBase.replace(/^https?:\/\//, '') + '?b=' + bid;
   };
   sel.addEventListener('change', () => { bid = sel.value; history.replaceState(null, '', '?b=' + bid); paint(); });

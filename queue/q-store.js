@@ -57,9 +57,10 @@
     });
     const called = st.tickets.filter(t => t.status === 'called').sort((a, b) => b.calledAt - a.calledAt);
     const lastCalled = st.tickets.filter(t => t.calledAt).sort((a, b) => b.calledAt - a.calledAt)[0];
+    const hs = FQ.hours.state(cfg);
     return {
-      id, name: cfg.name, area: cfg.area, address: cfg.address, hours: cfg.hours, placeholder: !cfg.address,
-      open: st.open,
+      id, name: cfg.name, area: cfg.area, address: cfg.address,
+      open: st.open, paused: !st.open, phase: hs.phase, joinable: st.open && hs.joinable,
       lines,
       waiting: lines.reduce((n, l) => n + l.waiting, 0),
       calling: called.map(t => ({ code: t.code, calls: t.calls, calledAt: t.calledAt })),
@@ -118,6 +119,9 @@
       const s = read();
       if (!branchCfg(bid)) return fail('no-branch');
       if (!s.branches[bid].open) return fail('paused');
+      if (!FQ.hours.state(branchCfg(bid)).joinable) return fail('closed');
+      const digits = String(data.phone || '').replace(/\D/g, '');
+      if (s.branches[bid].tickets.some(t => ['waiting', 'called'].includes(t.status) && t.phone.replace(/\D/g, '') === digits)) return fail('already');
       const t = addTicket(s, bid, data, 'qr');
       write(s, { type: 'join', branch: bid, code: t.code });
       return ok({ id: t.id, token: t.token, code: t.code, branch: bid, ahead: view(bid, s.branches[bid], t).ahead });

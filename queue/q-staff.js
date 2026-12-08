@@ -7,6 +7,7 @@
   try { session = JSON.parse(localStorage.getItem(SESSION)); } catch (e) { session = null; }
   if (session && !S.branchCfg(session.branch)) session = null;
 
+  const LEN = C.pinLength || 4;
   let tab = 'waiting', size = 'all';
   let known = null;            // ids already on screen, so only new rows animate and chime
   let walkPax = 2;
@@ -35,14 +36,14 @@
           <select id="l-branch" aria-label="Branch">
             ${C.branches.map(b => `<option value="${esc(b.id)}"${b.id === pre ? ' selected' : ''}>${esc(b.name.toLowerCase())}</option>`).join('')}
           </select>
-          <div class="s-dots" id="dots" aria-label="PIN"><i></i><i></i><i></i><i></i></div>
+          <div class="s-dots" id="dots" aria-label="PIN">${'<i></i>'.repeat(LEN)}</div>
           <div class="s-keys" id="keys">
             ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}
             <button type="button" class="is-text" data-k="c">clear</button>
             <button type="button" data-k="0">0</button>
             <button type="button" class="is-text" data-k="b" aria-label="Delete">←</button>
           </div>
-          ${S.mode === 'preview' ? `<p class="q-fine">Preview PIN: ${esc(C.demo.pin)}</p>` : ''}
+          <p class="q-fine" id="l-msg" aria-live="polite">${S.mode === 'preview' ? 'Preview PIN: ' + esc(C.demo.pin) : ''}</p>
         </form>
       </div>`;
     FQ.logo();
@@ -51,14 +52,16 @@
     const paint = () => $$('i', dots).forEach((d, i) => d.classList.toggle('is-on', i < pin.length));
     const press = async k => {
       FQ.sound.unlock();
-      if (k === 'c') pin = ''; else if (k === 'b') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+      if (k === 'c') pin = ''; else if (k === 'b') pin = pin.slice(0, -1); else if (pin.length < LEN) pin += k;
       paint();
-      if (pin.length === 4) {
+      if (pin.length === LEN) {
         try {
           const s = await S.signIn($('#l-branch').value, pin);
           session = s; localStorage.setItem(SESSION, JSON.stringify(s));
           board();
         } catch (e) {
+          const msg = { locked: 'Too many wrong tries. Please wait 15 minutes.', offline: 'No internet connection. Check the Wi-Fi and try again.', server: 'Could not reach the queue. Try again in a moment.' }[e.message];
+          if (msg) $('#l-msg').textContent = msg;
           dots.classList.remove('is-wrong'); void dots.offsetWidth; dots.classList.add('is-wrong');
           FQ.buzz(120); pin = ''; setTimeout(paint, 250);
         }
@@ -122,7 +125,8 @@
             <div id="issued"></div>
           </form>
           <section class="q-card">
-            <h2 class="q-h" style="font-size:28px;margin-bottom:12px">today</h2>
+            <h2 class="q-h" style="font-size:28px;margin-bottom:6px">today</h2>
+            <p class="q-fine" id="hours" style="margin-bottom:12px"></p>
             <div class="s-today" id="today"></div>
           </section>
         </aside>
@@ -134,7 +138,7 @@
     $('#open').addEventListener('click', async () => {
       const b = await S.branch(bid);
       await S.setOpen(bid, !b.open);
-      toast(b.open ? 'Queue paused. New guests see a "walk in" note.' : 'Queue open again.');
+      toast(b.open ? 'Online queue paused. New guests are asked to walk in.' : 'Online queue back on (it still follows opening hours).');
     });
     const menuBtn = $('#menu-btn'), menu = $('#menu');
     menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
@@ -188,8 +192,15 @@
 
       // header toggle
       const tg = $('#open');
+      const hs = FQ.hours.state(cfg);
       tg.classList.toggle('is-on', b.open);
-      tg.querySelector('span').textContent = b.open ? 'queue open' : 'queue paused';
+      tg.querySelector('span').textContent = !b.open ? 'online queue paused'
+        : hs.phase === 'open' ? 'online queue open'
+        : hs.phase === 'before' ? 'online queue opens ' + FQ.hours.fmt(hs.today.o)
+        : 'online queue closed';
+      $('#hours').textContent = hs.today
+        ? `Open today ${FQ.hours.fmt(hs.today.o)} to ${FQ.hours.fmt(hs.today.c)}. Guests can join online until ${FQ.hours.fmt(hs.lastJoin)}; walk-ins can be added any time.`
+        : 'Closed today. Walk-ins can still be added.';
 
       // next up per table size
       const waiting = all.filter(t => t.status === 'waiting').sort((a, c) => a.joinedAt - c.joinedAt);

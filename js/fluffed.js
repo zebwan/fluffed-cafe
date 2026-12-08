@@ -596,6 +596,34 @@
   function sizeLabel(k) { var s = size(k); return s ? s[1] : ''; }
   function homeUrl() { return F.page === 'home' ? '' : BASE + 'index.html'; }
   function forms() { return $$('[data-order-form]'); }
+
+  // branches: the one picked is remembered for next time; the hint shows its hours and address
+  var BRANCHES = {}; (F.branches || []).forEach(function (b) { BRANCHES[b.name] = b; });
+  var BKEY = 'fl-branch';
+  function hm(s) { var p = s.split(':').map(Number), h = p[0] % 24; return (((h + 11) % 12) + 1) + (p[1] ? ':' + String(p[1]).padStart(2, '0') : '') + (h < 12 ? ' am' : ' pm'); }
+  function weekText(hours) {
+    var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], runs = [];
+    [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
+      var t = hours[d] ? hm(hours[d][0]) + ' to ' + hm(hours[d][1]) : 'closed', r = runs[runs.length - 1];
+      if (r && r.t === t) r.days.push(d); else runs.push({ t: t, days: [d] });
+    });
+    if (runs.length === 1) return 'Daily, ' + runs[0].t;
+    return runs.map(function (r) {
+      var a = DAYS[r.days[0]], b = DAYS[r.days[r.days.length - 1]];
+      return (r.days.length === 1 ? a : r.days.length === 2 ? a + ' and ' + b : a + ' to ' + b) + ', ' + r.t;
+    }).join(' · ');
+  }
+  function paintBranch(form) {
+    var sel = form.querySelector('[name="branch"]'), hint = form.querySelector('[data-branch-hint]');
+    var b = sel && BRANCHES[sel.value];
+    // address without the postcode and city, to keep the hint short
+    if (hint) hint.textContent = b ? weekText(b.hours) + '. ' + b.address.replace(/,\s*\d{5}\s.*$/, '') : 'The branch that makes your cake.';
+  }
+  function savedBranch(form) {
+    var sel = form.querySelector('[name="branch"]'), v = null;
+    try { v = localStorage.getItem(BKEY); } catch (e) {}
+    if (sel && !sel.value && v && BRANCHES[v]) sel.value = v;
+  }
   function liveForm() { return forms().filter(function (f) { return f.getClientRects().length > 0; })[0] || forms()[0]; }
 
   // every order CTA (cake cards, "order now", menu rows) goes straight to the form with that cake picked
@@ -673,10 +701,10 @@
   var BTN = { D: 'framer-v-r9l9dc', I: 'framer-v-inkc0h' };
   function vals(form) {
     var v = function (n) { var i = form.querySelector('[name="' + n + '"]'); return i ? i.value.trim() : ''; };
-    return { name: v('name'), phone: v('phone'), cake: v('cake'), size: v('size'), handover: v('handover'), extras: v('extras') || 'None',
+    return { name: v('name'), phone: v('phone'), branch: v('branch'), cake: v('cake'), size: v('size'), handover: v('handover'), extras: v('extras') || 'None',
       note: v('note'), comment: v('comment'), website: v('website') };
   }
-  function complete(f) { return !!(f.name && f.phone.replace(/\D/g, '').length >= 9 && CAKES[f.cake] && size(f.size) && f.handover); }
+  function complete(f) { return !!(f.name && f.phone.replace(/\D/g, '').length >= 9 && (!F.branches || BRANCHES[f.branch]) && CAKES[f.cake] && size(f.size) && f.handover); }
   function pick(slug, sz) {
     forms().forEach(function (form) {
       if (form.classList.contains('fl-sent')) resetForm(form);
@@ -711,6 +739,7 @@
     var s = form.querySelector('[name="size"]');
     if (s) $$('option', s).forEach(function (o) { if (o.value) o.textContent = sizeLabel(o.value) + (c ? ' · ' + money(c[o.value]) : ''); });
     $$('select', form).forEach(function (el) { el.classList.toggle('is-empty', !el.value); });
+    paintBranch(form);
     var box = form.querySelector('[data-order-summary]');
     if (box && !form.classList.contains('fl-sent')) {
       if (!c) box.innerHTML = '<div class="fl-order-empty"><p>No cake picked yet.</p><button type="button" data-menu-open>see menu</button></div>';
@@ -721,16 +750,16 @@
   }
   function waOrder(f) {
     var c = CAKES[f.cake];
-    return ['Hi! I’d like to order a cake:', '', 'Cake: ' + c.name, 'Size: ' + sizeLabel(f.size) + ' (' + money(c[f.size]) + ')',
+    return ['Hi! I’d like to order a cake:', '', 'Branch: ' + (f.branch || '-'), 'Cake: ' + c.name, 'Size: ' + sizeLabel(f.size) + ' (' + money(c[f.size]) + ')',
       'Delivery or self pickup: ' + f.handover, 'Candle / knife: ' + f.extras, 'Note on cake: ' + (f.note || '-'), 'Comment: ' + (f.comment || '-'),
       '', 'Name: ' + f.name, 'Phone: ' + f.phone].join('\n');
   }
   function sent(form, no, f) {
     var c = CAKES[f.cake], price = c[f.size];
-    var msg = 'Hi! Here’s my payment receipt for order #' + no + ' (' + c.name + ', ' + sizeLabel(f.size) + ', ' + money(price) + '). Name: ' + f.name + '.';
+    var msg = 'Hi! Here’s my payment receipt for order #' + no + ' (' + c.name + ', ' + sizeLabel(f.size) + ', ' + money(price) + (f.branch ? ', ' + f.branch + ' branch' : '') + '). Name: ' + f.name + '.';
     form.classList.add('fl-sent');
     form.querySelector('[data-order-summary]').innerHTML =
-      '<div class="fl-order-done"><b>Order #' + no + ' received</b><p>Thanks, ' + esc(f.name) + '! ' + esc(c.name) + ', ' + sizeLabel(f.size) + '. We’ll WhatsApp you to confirm.</p></div>' +
+      '<div class="fl-order-done"><b>Order #' + no + ' received</b><p>Thanks, ' + esc(f.name) + '! ' + esc(c.name) + ', ' + sizeLabel(f.size) + (f.branch ? ', from our ' + esc(f.branch) + ' branch' : '') + '. We’ll WhatsApp you to confirm.</p></div>' +
       qrBlock(price, 'Scan to pay <b>' + money(price) + '</b>, then send your payment receipt on WhatsApp.') +
       '<div class="fl-order-actions"><a class="fl-btn fl-wa" href="https://wa.me/' + F.wa + '?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener"><span class="fl-btn-face">send receipt on WhatsApp</span></a>' +
       '<button type="button" class="fl-order-again" data-again>order another cake</button></div>';
@@ -747,6 +776,7 @@
   }
   function resetForm(form) {
     form.reset();
+    savedBranch(form);
     form.classList.remove('fl-sent');
     paintForm(form);
     renderChips();
@@ -756,7 +786,8 @@
     if (!F.orderUrl) { window.open('https://wa.me/' + F.wa + '?text=' + encodeURIComponent(waOrder(f)), '_blank', 'noopener'); return; }
     if (form.classList.contains('is-busy')) return;
     form.classList.add('is-busy'); validate(form);
-    var body = new URLSearchParams({ name: f.name, phone: f.phone, cake: c.name, size: size(f.size)[3], price: String(c[f.size]),
+    try { if (f.branch) localStorage.setItem(BKEY, f.branch); } catch (e) {}
+    var body = new URLSearchParams({ name: f.name, phone: f.phone, branch: f.branch, cake: c.name, size: size(f.size)[3], price: String(c[f.size]),
       handover: f.handover, extras: f.extras, note: f.note, comment: f.comment, website: f.website });
     fetch(F.orderUrl, { method: 'POST', body: body })
       .then(function (r) { return r.json(); })
@@ -765,7 +796,11 @@
   }
   function initOrderForm() {
     forms().forEach(function (form) {
-      var redo = function (e) { if (e.target.name === 'cake' || e.target.name === 'size') paintForm(form); else validate(form); renderChips(); };
+      var redo = function (e) {
+        if (e.target.name === 'cake' || e.target.name === 'size') paintForm(form); else validate(form);
+        if (e.target.name === 'branch') { paintBranch(form); e.target.classList.toggle('is-empty', !e.target.value); }
+        renderChips();
+      };
       form.addEventListener('input', redo);
       form.addEventListener('change', redo);
       form.addEventListener('click', function (e) { if (e.target.closest('[data-again]')) { e.preventDefault(); resetForm(form); } });
@@ -781,6 +816,7 @@
         }
         submitOrder(form);
       });
+      savedBranch(form);
       paintForm(form);
     });
     var saved = null;

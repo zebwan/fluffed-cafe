@@ -25,6 +25,14 @@
   }
 
   /* ---------- branch picker ---------- */
+  function pill(b) {
+    const cfg = S.branchCfg(b.id);
+    if (b.paused && b.phase === 'open') return '<span class="q-pill is-paused">queue paused</span>';
+    if (b.phase === 'open') return `<span class="q-pill">${esc(FQ.hours.line(cfg))}</span>`;
+    if (b.phase === 'last') return '<span class="q-pill is-paused">walk-ins only now</span>';
+    return `<span class="q-pill is-closed">${esc(b.phase === 'before' ? FQ.hours.line(cfg) : 'closed · ' + FQ.hours.line(cfg))}</span>`;
+  }
+
   async function picker() {
     const list = await S.branches();
     mount('picker', `
@@ -35,35 +43,45 @@
       <div id="branches" style="display:flex;flex-direction:column;gap:12px"></div>`);
     $('#where').textContent = '';
     $('#branches').innerHTML = list.map(b => `
-      <a class="q-card q-branch${b.placeholder ? ' is-soon' : ''}" href="?b=${encodeURIComponent(b.id)}">
+      <a class="q-card q-branch" href="?b=${encodeURIComponent(b.id)}">
         <div><h2 class="q-h">${esc(b.name.toLowerCase())}</h2></div>
         <span class="q-arrow" aria-hidden="true">→</span>
         <p class="q-fine">${esc(b.address || b.area)}</p>
         <div class="q-branch-meta">
-          <span class="q-pill${b.open ? '' : ' is-paused'}">${b.open ? 'queue open' : 'queue paused'}</span>
-          <span>${b.waiting ? b.waiting + (b.waiting === 1 ? ' group' : ' groups') + ' waiting' : 'no wait right now'}</span>
+          ${pill(b)}
+          ${b.joinable ? `<span>${b.waiting ? b.waiting + (b.waiting === 1 ? ' group' : ' groups') + ' waiting' : 'no wait right now'}</span>` : ''}
         </div>
       </a>`).join('');
   }
 
   /* ---------- join form ---------- */
   let pax = 2;
+  function closedCopy(b, cfg) {
+    const H = FQ.hours, s = H.state(cfg);
+    if (b.paused && s.phase === 'open') return ['the queue is paused', 'We\'re not taking new names online right now. Please walk in and ask our team, or check back in a little while.'];
+    if (s.phase === 'before') return ['we open at ' + H.fmt(s.today.o), 'The online queue opens when we do. Come back then, or just walk in.'];
+    if (s.phase === 'last') return ['the online queue is closed for today', `We stop taking names online at ${H.fmt(s.lastJoin)} so everyone in line is served before we close at ${H.fmt(s.today.c)}. You can still walk in and ask our team.`];
+    return ['we\'re closed for now', s.next ? `We open again ${s.next.days === 1 ? 'tomorrow' : 'on ' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][s.next.dow]} at ${H.fmt(s.next.at)}. See you then.` : 'See you soon.'];
+  }
+
   async function join(bid) {
     const b = await S.branch(bid);
+    const cfg = S.branchCfg(bid);
     const fresh = mount('join:' + bid, `
       ${C.branches.length > 1 ? '<a class="q-link" href="./" style="align-self:flex-start">← all branches</a>' : ''}
       <section class="q-dark">
         <p class="q-quiet">Fluffed ${esc(b.name)}</p>
         <h1 class="q-h" style="margin-top:6px">join the queue</h1>
-        <div class="q-stats">
+        <p class="q-today" id="today"></p>
+        <div class="q-stats" id="stats">
           <div class="q-stat"><b id="st-now">—</b><span>now calling</span></div>
           <div class="q-stat"><b id="st-ahead">0</b><span>ahead of you</span></div>
           <div class="q-stat"><b id="st-wait">—</b><span id="st-wait-l">min wait</span></div>
         </div>
       </section>
-      <section class="q-card" id="paused" hidden>
-        <h2 class="q-h" style="font-size:30px">the queue is paused</h2>
-        <p style="margin:8px 0 0">We're not taking new names online right now. Please walk in and ask our team, or check back in a little while.</p>
+      <section class="q-card" id="closed" hidden>
+        <h2 class="q-h" style="font-size:30px" id="closed-h"></h2>
+        <p style="margin:8px 0 0" id="closed-p"></p>
       </section>
       <form class="q-card q-form" id="form" novalidate>
         <div>
@@ -73,7 +91,7 @@
         <div>
           <label class="q-label" for="f-phone">phone number</label>
           <input class="q-input" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012 345 6789" maxlength="16" required>
-          <small class="q-hint">We'll WhatsApp you when your table is ready.</small>
+          <small class="q-hint" id="phone-hint">We'll WhatsApp you when your table is ready.</small>
         </div>
         <div>
           <span class="q-label">how many of you?</span>
@@ -84,23 +102,41 @@
           </div>
           <div class="q-heads" id="heads"></div>
         </div>
+        <p class="q-note" id="late" hidden></p>
         <button class="q-btn is-wide" type="submit">join the queue</button>
         <p class="q-fine">Keep this page open after you join. It updates by itself, and it chimes when it's your turn.</p>
-      </form>`);
+      </form>
+      <section class="q-info">
+        <p><b>Opening hours</b>${esc(FQ.hours.week(cfg))}</p>
+        <p><b>Address</b>${esc(cfg.address)}</p>
+        ${cfg.phone ? `<p><b>Phone</b><a href="tel:+6${esc(cfg.phone.replace(/\D/g, ''))}">${esc(cfg.phone)}</a></p>` : ''}
+      </section>`);
     $('#where').textContent = '';
 
     const paint = () => {
       const z = S.sizeFor(pax);
       const line = b.lines.find(l => l.letter === z.letter);
+      const s = FQ.hours.state(cfg);
       $('#f-pax').textContent = pax;
       $('#heads').innerHTML = Array.from({ length: Math.min(pax, C.maxPax) }, () => `<img src="${STICKER}" alt="">`).join('') + `<em>table for ${z.label}</em>`;
       $('#st-now').textContent = b.last ? b.last.code : '—';
       $('#st-ahead').textContent = line.waiting;
       $('#st-wait').textContent = line.mins <= 5 ? '<5' : '~' + Math.ceil(line.mins / 5) * 5;
+      $('#today').textContent = s.today
+        ? `Open today ${FQ.hours.fmt(s.today.o)} to ${FQ.hours.fmt(s.today.c)} · online queue until ${FQ.hours.fmt(s.lastJoin)}`
+        : 'Closed today';
+      // heads-up when the wait runs close to closing time
+      const late = $('#late');
+      const ends = s.m + line.mins;
+      late.hidden = !(s.today && b.joinable && ends > s.today.c - 30);
+      if (!late.hidden) late.textContent = `Heads up: the wait for a table for ${z.label} may run close to our closing time at ${FQ.hours.fmt(s.today.c)}.`;
     };
     paint();
-    $('#paused').hidden = b.open;
-    $('#form').hidden = !b.open;
+    const can = b.joinable;
+    $('#closed').hidden = can;
+    $('#form').hidden = !can;
+    $('#stats').hidden = !can && !b.waiting;
+    if (!can) { const c = closedCopy(b, cfg); $('#closed-h').textContent = c[0]; $('#closed-p').textContent = c[1]; }
 
     if (!fresh) return;
     const form = $('#form');
@@ -109,7 +145,10 @@
       pax = Math.max(1, Math.min(C.maxPax, pax + Number(d.dataset.d)));
       S.branch(bid).then(nb => { Object.assign(b, nb); paint(); });
     });
-    form.addEventListener('input', e => e.target.classList.remove('is-bad'));
+    form.addEventListener('input', e => {
+      e.target.classList.remove('is-bad');
+      if (e.target.name === 'phone') $('#phone-hint').textContent = 'We\'ll WhatsApp you when your table is ready.';
+    });
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const name = $('#f-name'), phone = $('#f-phone');
@@ -126,7 +165,9 @@
         render();
       } catch (err) {
         btn.disabled = false;
-        if (err.message === 'paused') { $('#paused').hidden = false; form.hidden = true; }
+        const m = err.message;
+        if (m === 'paused' || m === 'closed') { current = ''; render(); }
+        else if (m === 'already') { phone.classList.add('is-bad'); $('#phone-hint').textContent = 'This number is already in the queue here. Check the page you joined on, or ask our team.'; phone.focus(); }
         else alert('Sorry, that did not go through. Please try again.');
       }
     });
@@ -292,7 +333,11 @@
   async function render() {
     if (my) {
       try { return ticket(await S.ticket(my.id, my.token)); }
-      catch (e) { my = null; saveMy(); }
+      catch (e) {
+        // only forget the ticket when the queue says it is gone; a bad connection just retries
+        if (e.message !== 'gone') throw e;
+        my = null; saveMy();
+      }
     }
     const bid = branchId();
     return bid ? join(bid) : picker();

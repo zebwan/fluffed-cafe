@@ -15,6 +15,67 @@
   };
   FQ.clock = () => new Intl.DateTimeFormat('en-MY', { timeZone: C.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date()).toLowerCase();
 
+  /* Opening hours (café local time). Phases for the online queue:
+     before = not open yet, open = taking names, last = still open but past the last online
+     join time, after = closed for the day. */
+  FQ.hours = (function () {
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const toM = s => { const p = s.split(':').map(Number); return p[0] * 60 + p[1]; };
+    const fmt = m => {
+      const h = Math.floor(m / 60) % 24, mm = m % 60;
+      return (((h + 11) % 12) + 1) + (mm ? ':' + String(mm).padStart(2, '0') : '') + (h < 12 ? ' am' : ' pm');
+    };
+    const now = () => {
+      const o = {};
+      new Intl.DateTimeFormat('en-GB', { timeZone: C.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date()).forEach(p => { o[p.type] = p.value; });
+      return { dow: DAYS.indexOf(o.weekday), m: Number(o.hour) * 60 + Number(o.minute) };
+    };
+    const day = (cfg, dow) => { const d = cfg.hours && cfg.hours[dow]; return d ? { o: toM(d[0]), c: toM(d[1]) } : null; };
+    const rule = (cfg, k) => (cfg[k] != null ? cfg[k] : C.queue[k]);
+
+    function state(cfg) {
+      const n = now(), t = day(cfg, n.dow);
+      const early = rule(cfg, 'earlyJoinMins'), last = rule(cfg, 'lastJoinMins');
+      let phase;
+      if (!t || n.m >= t.c) phase = 'after';
+      else if (n.m < t.o - early) phase = 'before';
+      else if (n.m >= t.c - last) phase = 'last';
+      else phase = 'open';
+      let next = null;
+      if (phase === 'after') {
+        for (let i = 1; i <= 7; i++) { const d = day(cfg, (n.dow + i) % 7); if (d) { next = { days: i, dow: (n.dow + i) % 7, at: d.o }; break; } }
+      }
+      return { phase, joinable: phase === 'open', today: t, lastJoin: t ? t.c - last : null, next, m: n.m, dow: n.dow };
+    }
+
+    // one short line for a pill: "open until 10:30 pm", "opens at 12:30 pm", ...
+    function line(cfg) {
+      const s = state(cfg);
+      if (s.phase === 'open') return 'open until ' + fmt(s.today.c);
+      if (s.phase === 'before') return 'opens at ' + fmt(s.today.o);
+      if (s.phase === 'last') return 'open until ' + fmt(s.today.c);
+      if (!s.next) return 'closed';
+      return 'opens ' + (s.next.days === 1 ? 'tomorrow ' : LONG[s.next.dow] + ' ') + fmt(s.next.at);
+    }
+
+    // the week in plain words: "Daily, 12:30 pm to 10:30 pm" or grouped runs of days
+    function week(cfg) {
+      const txt = d => (cfg.hours[d] ? fmt(toM(cfg.hours[d][0])) + ' to ' + fmt(toM(cfg.hours[d][1])) : 'closed');
+      const order = [1, 2, 3, 4, 5, 6, 0];
+      const runs = [];
+      order.forEach(d => { const t = txt(d); const r = runs[runs.length - 1]; if (r && r.t === t) r.days.push(d); else runs.push({ t, days: [d] }); });
+      if (runs.length === 1) return 'Daily, ' + runs[0].t;
+      return runs.map(r => {
+        const a = DAYS[r.days[0]], b = DAYS[r.days[r.days.length - 1]];
+        return (r.days.length === 1 ? a : r.days.length === 2 ? a + ' and ' + b : a + ' to ' + b) + ', ' + r.t;
+      }).join(' · ');
+    }
+
+    return { state, line, week, fmt, toM, now, day };
+  })();
+
   // Malaysian number -> wa.me format (012-345 6789 -> 60123456789)
   FQ.waNumber = p => {
     let d = String(p || '').replace(/\D/g, '');
@@ -71,13 +132,26 @@
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && FQ._wantAwake) FQ.stayAwake(); });
 
+  // a small "reconnecting" note while the queue cannot be reached (live mode only)
+  FQ.net = ok => {
+    let el = document.querySelector('.q-net');
+    if (ok && !el) return;
+    if (!el) {
+      el = document.createElement('p');
+      el.className = 'q-net'; el.setAttribute('role', 'status');
+      el.textContent = 'reconnecting to the queue…';
+      document.body.appendChild(el);
+    }
+    el.classList.toggle('is-on', !ok);
+  };
+
   // re-render on every data change, plus a slow tick so "waited 12 min" stays fresh
   FQ.live = (render, ms) => {
     let busy = false, again = false;
     const run = async () => {
       if (busy) { again = true; return; }
       busy = true;
-      try { await render(); } catch (e) { console.error(e); }
+      try { await render(); FQ.net(true); } catch (e) { console.error(e); FQ.net(!/^(offline|server)$/.test(e.message)); }
       busy = false;
       if (again) { again = false; run(); }
     };

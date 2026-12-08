@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#2d497c">
 <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/fonts.css">
-<link rel="stylesheet" href="q.css?v=7">
+<link rel="stylesheet" href="q.css?v=8">
 </head>
 <body class="t-body">
 <main class="t-screen">
@@ -38,9 +38,10 @@
     <p class="q-fine">Starting turns on the chime and full screen. Leave this running on the TV.</p>
   </div>
 </div>
-<script src="q-config.js?v=7"></script>
-<script src="q-store.js?v=7"></script>
-<script src="q-common.js?v=7"></script>
+<script src="q-config.js?v=8"></script>
+<script src="q-store.js?v=8"></script>
+<script src="q-store-live.js?v=8"></script>
+<script src="q-common.js?v=8"></script>
 <script>
 (function () {
   const C = FQ.config, S = FQ.store, $ = FQ.$, esc = FQ.esc;
@@ -86,12 +87,17 @@
     }
     lastKey = key || '';
 
-    $('#t-how').textContent = b.open
+    const cfg = S.branchCfg(bid), hs = FQ.hours.state(cfg);
+    $('#t-how').textContent = b.joinable
       ? 'Scan with your phone camera. We\'ll call your number here and on your phone.'
-      : 'The queue is paused right now. Please ask our team at the counter.';
-    $('#t-lines').innerHTML = b.open ? b.lines.map(l => `
+      : b.paused && hs.phase === 'open' ? 'The online queue is paused right now. Please ask our team at the counter.'
+      : hs.phase === 'before' ? 'The online queue opens at ' + FQ.hours.fmt(hs.today.o) + '.'
+      : hs.phase === 'last' ? 'The online queue closed at ' + FQ.hours.fmt(hs.lastJoin) + '. Please ask our team at the counter.'
+      : 'We\'re closed for now. ' + FQ.hours.week(cfg) + '.';
+    $('#t-qr').parentNode.style.opacity = b.joinable ? '' : '.25';
+    $('#t-lines').innerHTML = b.joinable ? b.lines.map(l => `
       <div class="t-line"><b>table for ${esc(l.label)}</b><span>${l.waiting ? l.waiting + ' waiting · ' + FQ.aboutMins(l.mins) : 'no wait'}</span></div>`).join('')
-      : '<div class="t-paused">queue paused</div>';
+      : `<div class="t-paused">${esc(b.paused && hs.phase === 'open' ? 'queue paused' : FQ.hours.line(cfg))}</div>`;
     FQ.logo();
   }
   FQ.live(render, 10000);
