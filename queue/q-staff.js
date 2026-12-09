@@ -137,6 +137,7 @@
           <button type="button" data-view="orders">orders<b id="vb-orders"></b></button>
           <button type="button" data-view="till">till</button>
           <button type="button" data-view="kitchen">kitchen<b id="vb-kitchen"></b></button>
+          <button type="button" data-view="print">print</button>
         </nav>` : ''}
         <span class="s-grow"></span>
         <button class="s-toggle s-qonly" id="open" type="button"><i></i><span>queue open</span></button>
@@ -148,6 +149,8 @@
             <a href="poster.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">print QR poster</a>
             <a href="./?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">customer page</a>
             ${orders ? `<a href="order.html?b=${encodeURIComponent(bid)}&try=1" target="_blank" rel="noopener">takeaway page</a>` : ''}
+            ${orders ? '<a href="printer.html" target="_blank" rel="noopener">kitchen slips</a>' : ''}
+            <a href="admin.html" target="_blank" rel="noopener">owner dashboard</a>
             ${FQ.app && FQ.app.how() ? '<button type="button" id="install2">install as an app</button>' : ''}
             ${FQ.app && FQ.app.installed() ? '<button type="button" id="reload">refresh the board</button>' : ''}
             <button type="button" id="signout">sign out</button>
@@ -197,7 +200,8 @@
       ${orders ? `
       <div class="s-view" data-view="orders" id="v-orders"></div>
       <div class="s-view" data-view="till" id="v-till"></div>
-      <div class="s-view" data-view="kitchen" id="v-kitchen"></div>` : ''}`;
+      <div class="s-view" data-view="kitchen" id="v-kitchen"></div>
+      <div class="s-view" data-view="print" id="v-print"></div>` : ''}`;
     FQ.logo();
     FQ._wantAwake = true; FQ.stayAwake();
 

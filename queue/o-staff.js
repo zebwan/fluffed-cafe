@@ -5,7 +5,7 @@
   if (!window.FO) return;
   const S = FQ.store, esc = FQ.esc, $ = FQ.$, $$ = FQ.$$;
   const ROOT = '../';
-  const VIEWS = ['queue', 'orders', 'till', 'kitchen'];
+  const VIEWS = ['queue', 'orders', 'till', 'kitchen', 'print'];
   const st = {
     bid: null, toast: () => {}, list: [], menu: null, menuAt: 0, menuDirty: false,
     view: 'queue', otab: 'kitchen', station: localStorage.getItem('fo-station') || 'all', soldMode: false,
@@ -39,7 +39,7 @@
     $$('#views [data-view]').forEach(b => b.classList.toggle('is-on', b.dataset.view === view));
     if (!quiet && location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
     if (view !== 'queue') paint();
-    if (view === 'kitchen' && st.ok) loadPrinters();
+    if ((view === 'kitchen' || view === 'print') && st.ok) loadPrinters();
   }
 
   function mount(bid, opts) {
@@ -47,7 +47,8 @@
     $('#v-orders').innerHTML = ordersShell();
     $('#v-till').innerHTML = tillShell();
     $('#v-kitchen').innerHTML = kitchenShell();
-    bindOrders(); bindTill(); bindKitchen();
+    $('#v-print').innerHTML = printShell();
+    bindOrders(); bindTill(); bindKitchen(); bindPrint();
     $('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) show(b.dataset.view); });
     addEventListener('hashchange', () => show(location.hash.slice(1), true));
     show(location.hash.slice(1) || localStorage.getItem('fq-staff-view') || 'queue', true);
@@ -75,13 +76,14 @@
     notice();
     badges();
     paint();
-    if (st.view === 'kitchen' || st.psheet) loadPrinters();
+    if (st.view === 'kitchen' || st.view === 'print' || st.psheet) loadPrinters();
   }
 
   function paint() {
     if (st.view === 'orders') paintOrders();
     if (st.view === 'till') paintTill();
     if (st.view === 'kitchen') paintKitchen();
+    if (st.view === 'print') paintPrint();
   }
 
   function badges() {
@@ -611,6 +613,7 @@
     b.querySelector('span').textContent = text;
     // the kitchen cards say "print again" once a printer is set up
     if (st.view === 'kitchen') $$('#k-grid [data-k="print"]').forEach(x => { x.textContent = ps.length ? 'print again' : 'print'; });
+    if (st.view === 'print') paintPrint();
   }
 
   function openPrinters() {
@@ -779,6 +782,143 @@
     const off = () => { document.documentElement.classList.remove('o-printing'); removeEventListener('afterprint', off); };
     addEventListener('afterprint', off);
     window.print();
+  }
+
+  /* ---------- print: every kitchen slip, drawn exactly as the printer gets it ----------
+     Same drawing code as the printer's server (print/ticket.js), so what shows here is the paper. */
+  const SLIP_STAGE = { waiting: ['is-later', 'prints later'], kitchen: ['is-kitchen', 'in the kitchen'], ready: ['is-ready', 'ready'], cancelled: ['is-off', 'cancelled'] };
+  const slipCache = new Map();
+  let slipLib = null, slipShown = '', slipRun = 0;
+  function slipTools() {
+    slipLib = slipLib || import('./print/ticket.js?v=17').then(T => Promise.all([
+      import(`https://esm.sh/satori@${T.SATORI}`),
+      import(`https://esm.sh/@resvg/resvg-wasm@${T.RESVG}`)
+    ]).then(async ([sa, rv]) => {
+      await rv.initWasm(fetch(`https://unpkg.com/@resvg/resvg-wasm@${T.RESVG}/index_bg.wasm`));
+      return { T, lib: { satori: sa.default, Resvg: rv.Resvg } };
+    })).catch(e => { slipLib = null; throw e; });
+    return slipLib;
+  }
+  const slipStations = o => ['kitchen', 'cakes', 'bar'].filter(x => o.items.some(it => it.station === x));
+  // orders that printed (or will print when their table is called / their pickup time comes)
+  const slipOrders = () => st.list.filter(o => o.firedAt || (o.stage === 'waiting' && o.pay === 'paid'))
+    .sort((a, b) => (b.firedAt || 9e15) - (a.firedAt || 9e15) || b.n - a.n);
+  const slipFailed = o => (st.printers || []).flatMap(p => p.failed).filter(f => f.id === o.id);
+
+  function printShell() {
+    return `
+      <div class="o-kds o-slips">
+        <div class="o-kds-bar">
+          <h2 class="o-sl-h">kitchen slips</h2>
+          <span class="s-grow"></span>
+          <span class="o-kds-count" id="sl-count"></span>
+        </div>
+        <div class="o-sl-main">
+          <div class="o-sl-list" id="sl-list" role="list"></div>
+          <section class="o-sl-view" id="sl-view" aria-live="polite"></section>
+        </div>
+      </div>`;
+  }
+
+  function bindPrint() {
+    $('#sl-list').addEventListener('click', e => {
+      const b = e.target.closest('[data-sl]'); if (!b) return;
+      st.slip = b.dataset.sl; st.slipPick = b !== $('#sl-list [data-sl]'); paintPrint();
+      if (matchMedia('(max-width: 860px)').matches) $('#sl-view').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('#sl-view').addEventListener('click', e => {
+      const o = st.list.find(x => x.id === st.slip);
+      if (e.target.closest('[data-k="print"]') && o) reprintAll(o);
+    });
+  }
+
+  async function reprintAll(o) {
+    if (!st.printers || !st.printers.length) { printTicket(o); return; }
+    try {
+      const r = await call('fo_reprint', { p_id: o.id, p_station: 'all' });
+      st.toast(`#${o.n}: ${r.slips === 1 ? 'slip' : r.slips + ' slips'} sent to the printer.`);
+      loadPrinters();
+    } catch (e) { pfail(e.message === 'bad-action' ? 'That order is not in the kitchen any more.' : null); }
+  }
+
+  function paintPrint() {
+    const host = $('#sl-list');
+    if (!host) return;
+    const L = slipOrders();
+    // follows the newest slip, unless someone picked an older one to look at
+    if (!st.slipPick || !L.some(o => o.id === st.slip)) st.slip = L.length ? L[0].id : null;
+    const printed = L.filter(o => o.firedAt).length;
+    $('#sl-count').textContent = printed ? printed + (printed === 1 ? ' order' : ' orders') + ' printed today' : '';
+    host.innerHTML = L.length ? L.map(o => {
+      const tag = o.stage === 'done' ? ['', takeaway(o) ? 'picked up' : 'served'] : SLIP_STAGE[o.stage] || ['', o.stage];
+      const n = slipStations(o).length, bad = slipFailed(o).length;
+      return `
+        <button class="o-sl-row${o.id === st.slip ? ' is-on' : ''}" type="button" data-sl="${esc(o.id)}" role="listitem">
+          <b>#${o.n}</b>
+          <span><strong class="q-keep">${esc(whoFor(o))}</strong><small>${o.firedAt ? 'sent ' + esc(FQ.clock(o.firedAt)) : o.source === 'pickup' ? 'prints near ' + esc(FQ.clock(o.pickupAt)) : 'prints when the table is called'} · ${n === 1 ? '1 slip' : n + ' slips'}</small></span>
+          <i class="o-sl-tag ${bad ? 'is-bad' : tag[0]}">${bad ? "didn't print" : tag[1]}</i>
+        </button>`;
+    }).join('') : `<div class="s-empty o-kempty"><img src="${ROOT}img/cloud-sticker.png" alt="">No slips yet today. Each order prints here the moment it goes to the kitchen.</div>`;
+    paintSlip(L.find(o => o.id === st.slip));
+  }
+
+  async function paintSlip(o) {
+    const view = $('#sl-view');
+    if (!o) { view.innerHTML = ''; slipShown = ''; return; }
+    const sts = slipStations(o), bad = slipFailed(o);
+    const sig = JSON.stringify([o.id, o.n, o.items, o.note, o.name, o.table, o.dine, o.source, o.ticketCode, o.pickupAt, o.firedAt, o.test]);
+    const head = `
+      <div class="o-sl-top">
+        <div><h3>#${o.n} <small>${where(o)}</small></h3>
+          <p>${o.firedAt ? 'Printed at ' + esc(FQ.clock(o.firedAt)) : o.source === 'pickup' ? 'Prints by itself near ' + esc(FQ.clock(o.pickupAt)) + ', before pickup' : "Prints by itself when this guest's table is called"}. ${sts.length > 1 ? sts.length + ' slips, one for each station, cut apart.' : 'One slip.'}${bad.length ? ` <b class="o-sl-bad">${bad.map(f => STATION[f.station] || f.station).join(', ')} didn't print.</b>` : ''}</p></div>
+        ${['kitchen', 'ready', 'done'].includes(o.stage) ? `<button class="s-btn" type="button" data-k="print">${st.printers && st.printers.length ? 'print again' : 'print'}</button>` : ''}
+      </div>`;
+    if (sig === slipShown) { const t = $('.o-sl-top', view); if (t) t.outerHTML = head; return; }
+    slipShown = sig;
+    const me = ++slipRun;
+    const old = $('#sl-out', view);
+    if (old && old.children.length) {
+      await old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(18px)' }],
+        { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+      if (me !== slipRun) return;
+    }
+    view.innerHTML = head + '<div class="o-sl-out" id="sl-out"></div><p class="o-sl-wait" id="sl-wait"></p>';
+    let slips = slipCache.get(sig);
+    if (!slips) {
+      const wait = setTimeout(() => { const w = $('#sl-wait'); if (w && me === slipRun) w.textContent = 'drawing the slips…'; }, 250);
+      try {
+        const { T, lib } = await slipTools();
+        slips = [];
+        for (const x of sts) {
+          const r = await T.render({ order: o, station: x, branchName: (FQ.config.branches.find(b => b.id === st.bid) || {}).name }, lib);
+          slips.push({ url: URL.createObjectURL(new Blob([r.png], { type: 'image/png' })), caption: STATION[x] + (sts.length > 1 ? ` · ${sts.indexOf(x) + 1} of ${sts.length}` : '') });
+        }
+        slipCache.set(sig, slips);
+      } catch (e) {
+        console.error(e);
+        if (me === slipRun) { slipShown = ''; const w = $('#sl-wait'); if (w) w.textContent = "Couldn't draw the slips. Check the internet, then tap the order again."; }
+        return;
+      } finally { clearTimeout(wait); }
+    }
+    if (me !== slipRun) return;
+    $('#sl-wait').textContent = '';
+    const out = $('#sl-out');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (let i = 0; i < slips.length; i++) {
+      if (me !== slipRun) return;
+      const fig = document.createElement('figure');
+      fig.className = 'o-sl-slip';
+      fig.innerHTML = `<div class="o-sl-clip"><div class="o-sl-paper"><img alt=""></div></div><figcaption></figcaption>`;
+      fig.querySelector('figcaption').textContent = slips[i].caption;
+      const img = fig.querySelector('img');
+      img.alt = 'Slip for ' + slips[i].caption;
+      out.appendChild(fig);
+      await new Promise(res => { img.onload = res; img.onerror = res; img.src = slips[i].url; });
+      // feeds out of the printer, a little quicker than the real thing so nobody waits
+      await fig.querySelector('.o-sl-paper').animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }],
+        { duration: reduce ? 1 : 520, easing: 'cubic-bezier(.3, .7, .3, 1)' }).finished.catch(() => {});
+      fig.classList.add('is-cut');
+    }
   }
 
   FO.staff = { mount, show };

@@ -375,7 +375,7 @@
 
   /* ---------- the shell: top bar and tabs ---------- */
   const TABS = [
-    { id: 'today', label: 'today' }, { id: 'sales', label: 'sales' }, { id: 'menu', label: 'menu' },
+    { id: 'today', label: 'today' }, { id: 'queue', label: 'queue' }, { id: 'sales', label: 'sales' }, { id: 'menu', label: 'menu' },
     { id: 'stock', label: 'stock' }, { id: 'team', label: 'team', owner: true }
   ];
   const tabs = () => TABS.filter(t => !t.owner || isOwner());
@@ -445,6 +445,15 @@
         <p class="a-msg" id="a-pc-msg" role="alert"></p>
         <button class="q-btn is-wide" type="submit">save new passcode</button>
       </form>
+      <div><h3 class="a-h3">the rest of the system</h3>
+        <div class="a-links is-big">
+          <a href="staff.html" target="_blank" rel="noopener">staff app</a>
+          <a href="printer.html" target="_blank" rel="noopener">kitchen slips</a>
+          <a href="./" target="_blank" rel="noopener">customer queue page</a>
+          <a href="order.html?try=1" target="_blank" rel="noopener">takeaway page</a>
+          <a href="../" target="_blank" rel="noopener">café website</a>
+        </div>
+        <p class="a-hint" style="margin-top:8px">Each branch's own screens are on its card in "today".</p></div>
       <button class="q-btn is-wide is-ghost" type="button" id="a-out" style="margin:8px 0 18px">sign out</button>`, { label: 'Your account' });
     bindShow(sh.card);
     $('#a-pc', sh.card).addEventListener('submit', async e => {
@@ -514,7 +523,8 @@
             <div class="a-count"><b>${count(b.seated)}</b><span>seated</span></div>
           </div>
           ${b.low && b.low.length ? `<div class="a-lows">${b.low.map(l => `<span class="a-low${l.qty <= 0 ? ' is-out' : ''}">${esc(l.name)} · ${l.qty <= 0 ? 'sold out' : l.qty + ' left'}</span>`).join('')}</div>` : ''}
-          <p class="a-fine">${lastOrder}${b.ordersOpen ? '' : ' · online orders paused'}${b.later ? ' · ' + plural(b.later, 'order') + ' for later' : ''}</p>`;
+          <p class="a-fine">${lastOrder}${b.ordersOpen ? '' : ' · online orders paused'}${b.later ? ' · ' + plural(b.later, 'order') + ' for later' : ''}</p>
+          ${branchLinks(b.id)}`;
       });
 
       const ORDER = { ready: 0, kitchen: 1, waiting: 2 };
@@ -535,6 +545,201 @@
     st.live = load;
     load();
     timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    st.leave = () => clearInterval(timer);
+  };
+
+  /* ---------- every screen of a branch, one tap away ---------- */
+  const BRANCH_LINKS = [
+    { href: 'staff.html?b=', label: 'staff app' }, { href: 'screen.html?b=', label: 'call screen' },
+    { href: './?b=', label: 'queue page' }, { href: 'order.html?b=', label: 'takeaway page', end: '&try=1' },
+    { href: 'poster.html?b=', label: 'QR poster' }
+  ];
+  const branchLinks = id => `<div class="a-links">${BRANCH_LINKS.map(l => `<a href="${l.href}${encodeURIComponent(id)}${l.end || ''}" target="_blank" rel="noopener">${l.label}</a>`).join('')}</div>`;
+
+  /* ================= queue ================= */
+  const SIZES = (C.queue && C.queue.sizes) || C.sizes || [];
+  const sizeName = l => { const z = SIZES.find(x => x.letter === l); return z ? 'tables for ' + z.label : 'size ' + l; };
+  const WAITS = ['under 10 min', '10 to 20 min', '20 to 30 min', '30 to 45 min', '45 min to an hour', 'over an hour'];
+  const minsText = m => m == null ? '–' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  const JOIN = { qr: 'scanned the QR', 'walk-in': 'added by staff' };
+
+  VIEWS.queue = main => {
+    const mine = myBranches();
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem('fo-admin-queue')) || {}; } catch (e) { return {}; } })();
+    const f = Object.assign({ range: 'today', from: '', to: '', branch: mine.length === 1 ? mine[0] : '' }, saved);
+    if (f.branch && !mine.includes(f.branch)) f.branch = '';
+    const root = view(main, `
+      <div class="a-head"><div><h1 class="q-h">queue</h1><p>Who's waiting now, and how long people wait.</p></div><span class="a-live" id="u-live">live</span></div>
+      ${mine.length > 1 ? `<div class="a-filters" id="u-branch"><button class="s-chip" type="button" data-b="">all branches</button>${mine.map(b => `<button class="s-chip" type="button" data-b="${esc(b)}">${esc(branchName(b))}</button>`).join('')}</div>` : ''}
+      <div class="a-card"><h3>right now <small id="u-now-n"></small></h3>
+        <div class="a-qnow" id="u-now"></div>
+        <div class="a-orders" id="u-list"></div></div>
+      <div class="a-head" style="margin-top:26px"><div><h2 class="q-h" style="font-size:34px">how it went</h2><p id="u-when"></p></div></div>
+      <div class="a-filters" id="u-range">${presets().map(p => `<button class="s-chip" type="button" data-r="${p.id}">${p.label}</button>`).join('')}</div>
+      <div class="a-range" id="u-custom" hidden><input type="date" id="u-from" aria-label="From"><span>to</span><input type="date" id="u-to" aria-label="To"></div>
+      <div id="u-body" class="a-fade">
+        <div class="a-tiles" id="u-tiles"></div>
+        <div class="a-card" id="u-days-card" style="margin-top:16px"><h3 id="u-days-h">groups by day</h3><div id="u-days"></div></div>
+        <div class="a-two" style="margin-top:16px">
+          <div class="a-card"><h3>when they join <small>groups per hour</small></h3><div id="u-hours"></div></div>
+          <div class="a-card"><h3>how long they wait <small>until their table is called</small></h3><div id="u-waits"></div></div>
+        </div>
+        <div class="a-two" style="margin-top:16px">
+          <div class="a-card"><h3>what happened</h3><div class="a-bars" id="u-out"></div></div>
+          <div class="a-card"><h3>table sizes</h3><div class="a-bars" id="u-size"></div></div>
+          <div class="a-card"><h3>how they joined</h3><div class="a-bars" id="u-src"></div></div>
+          <div class="a-card" id="u-br-card"><h3>by branch <small>groups and average wait</small></h3><div class="a-bars" id="u-br"></div></div>
+        </div>
+      </div>`);
+    let seq = 0, busy = false;
+
+    function range() {
+      const t = today(), oldest = addDays(t, -90);
+      let r;
+      if (f.range === 'custom') {
+        let a = f.from || addDays(t, -6), b = f.to || t;
+        if (b < a) [a, b] = [b, a];
+        r = { from: a, to: b };
+      } else { const p = presets().find(x => x.id === f.range) || presets()[0]; r = { from: p.from, to: p.to }; }
+      if (r.from < oldest) r.from = oldest;
+      if (r.to < r.from) r.to = r.from;
+      return r;
+    }
+    function chips() {
+      $$('#u-range .s-chip', root).forEach(c => c.classList.toggle('is-on', c.dataset.r === f.range));
+      $$('#u-branch .s-chip', root).forEach(c => c.classList.toggle('is-on', c.dataset.b === f.branch));
+      const cu = $('#u-custom', root);
+      if ((f.range === 'custom') === cu.hidden) slide(cu, f.range === 'custom');
+      const r = range();
+      $('#u-from', root).value = r.from; $('#u-to', root).value = r.to;
+      $('#u-to', root).max = $('#u-from', root).max = today();
+      $('#u-from', root).min = $('#u-to', root).min = addDays(today(), -90);
+      $('#u-when', root).textContent = (r.from === r.to ? dLong(r.from) : dShort(r.from) + ' to ' + dfmt(r.to, { day: 'numeric', month: 'short', year: 'numeric' })) + '. The queue keeps 90 days of history.';
+      sessionStorage.setItem('fo-admin-queue', JSON.stringify(f));
+    }
+    async function load(quiet) {
+      if (busy && quiet) return;
+      busy = true;
+      chips();
+      listen();
+      const r = range(), me = ++seq, body = $('#u-body', root);
+      if (!quiet) body.classList.add('a-loading');
+      try {
+        const d = await call('fo_admin_queue', { p_from: r.from, p_to: r.to, p_branch: f.branch || null });
+        if (me === seq && root.isConnected) { paintNow(d); paint(d, r); $('#u-live', root).classList.remove('is-off'); }
+      } catch (x) { if (x.message !== 'auth') { if (!quiet) toast(say(x)); $('#u-live', root).classList.add('is-off'); } }
+      if (me === seq) body.classList.remove('a-loading');
+      busy = false;
+    }
+
+    function paintNow(d) {
+      const bs = d.branches || [];
+      const waiting = bs.reduce((a, b) => a + b.waiting, 0), people = bs.reduce((a, b) => a + b.people, 0);
+      $('#u-now-n', root).textContent = waiting ? plural(waiting, 'group') + ', ' + plural(people, 'person', 'people') + ' waiting' : '';
+      keyed($('#u-now', root), bs, b => b.id, 'a-qb', b => {
+        const pill = !b.open ? ['is-paused', 'paused'] : b.joinable ? ['', 'open'] : ['is-closed', 'closed'];
+        return `<div class="a-qb-t"><b>${esc(b.name)}</b><span class="q-pill ${pill[0]}">${pill[1]}</span></div>
+          <div class="a-qb-n"><span><b>${count(b.waiting)}</b> waiting</span><span><b>${count(b.called)}</b> called</span><span><b>${count(b.seated)}</b> seated today</span></div>
+          <p class="a-fine">${b.oldest ? 'longest wait now ' + minsText(mins(b.oldest)) : 'nobody waiting'}</p>`;
+      });
+      const list = (d.live || []).slice().sort((x, y) => (x.status === 'called' ? 0 : 1) - (y.status === 'called' ? 0 : 1) || x.joinedAt - y.joinedAt);
+      const host = $('#u-list', root);
+      if (!list.length) { host.innerHTML = '<p class="a-empty">Nobody in the queue right now.</p>'; return; }
+      if (host.firstElementChild && host.firstElementChild.classList.contains('a-empty')) host.innerHTML = '';
+      keyed(host, list, t => t.id, 'a-order', t => {
+        const w = mins(t.joinedAt);
+        const stage = t.status === 'called'
+          ? [t.ackAt ? 'is-ready' : 'is-kitchen', t.ackAt ? 'on their way' : (t.calls > 1 ? 'called ' + t.calls + ' times' : 'called')]
+          : [w >= 45 ? 'is-late' : '', 'waiting ' + minsText(w)];
+        return `<span class="a-order-n">${esc(t.code)}</span>
+          <div class="a-order-what"><b class="q-keep">${esc(t.name || 'guest')} · ${plural(t.pax, 'person', 'people')}</b>
+            <span>${mine.length > 1 ? esc(branchName(t.branch)) + ' · ' : ''}joined ${clock(t.joinedAt)}${t.source === 'walk-in' ? ' at the counter' : ''}${t.preorder ? ' · pre-ordered food' : ''}</span></div>
+          <span class="a-stage ${stage[0]}">${stage[1]}</span>`;
+      });
+    }
+
+    function paint(d, r) {
+      const days = dayDiff(r.from, r.to) + 1, T = d.total;
+      const prevLabel = days === 1 ? 'the day before' : 'the ' + days + ' days before';
+      const tiles = $('#u-tiles', root);
+      if (!tiles.children.length) tiles.innerHTML = `
+        <div class="a-tile is-hero"><span>groups joined</span><b id="u-t-g">0</b><span id="u-t-g-d"></span></div>
+        <div class="a-tile"><span>average wait</span><b id="u-t-w">–</b><span id="u-t-w-d"></span></div>
+        <div class="a-tile"><span>seated</span><b id="u-t-s">0</b><span id="u-t-s-d"></span></div>
+        <div class="a-tile"><span>pre-ordered food</span><b id="u-t-p">0</b><span id="u-t-p-d"></span></div>`;
+      tween($('#u-t-g', root), T.groups * 100, v => count(Math.round(v / 100)));
+      const gp = d.prev.groups;
+      $('#u-t-g-d', root).innerHTML = (!gp ? `<span class="a-delta">nothing in ${prevLabel} to compare</span>`
+        : (p => p === 0 ? `<span class="a-delta">same as ${prevLabel}</span>` : `<span class="a-delta ${p > 0 ? 'is-up' : 'is-down'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)}% vs ${prevLabel}</span>`)(Math.round((T.groups - gp) / gp * 100)))
+        + `<span class="a-delta" style="display:block">${plural(T.people, 'person', 'people')} in all</span>`;
+      $('#u-t-w', root).textContent = minsText(T.avgWait);
+      const pw = d.prev.avgWait;
+      $('#u-t-w-d', root).innerHTML = T.avgWait == null ? '<span class="a-delta">nobody called yet</span>'
+        : (pw == null || T.avgWait === pw ? `<span class="a-delta">half wait under ${minsText(T.medWait)}, longest ${minsText(T.maxWait)}</span>`
+          : `<span class="a-delta ${T.avgWait < pw ? 'is-up' : 'is-down'}">${T.avgWait < pw ? '▼' : '▲'} ${Math.abs(T.avgWait - pw)} min ${T.avgWait < pw ? 'shorter' : 'longer'} than ${prevLabel}</span>`);
+      const done = T.seated + T.noShow + T.left;
+      $('#u-t-s', root).textContent = done ? Math.round(T.seated / done * 100) + '%' : '–';
+      $('#u-t-s-d', root).innerHTML = `<span class="a-delta">${plural(T.seated, 'group')} · ${count(T.noShow)} no-show · ${count(T.left)} left the queue</span>`;
+      $('#u-t-p', root).textContent = T.groups ? Math.round(T.preorders / T.groups * 100) + '%' : '–';
+      $('#u-t-p-d', root).innerHTML = `<span class="a-delta">${plural(T.preorders, 'group')} ordered while waiting</span>`;
+
+      const dc = $('#u-days-card', root);
+      if ((days > 1) === dc.hidden) slide(dc, days > 1);
+      if (days > 1) {
+        let pts = d.days.map(x => ({ label: dShort(x.d), long: dLong(x.d), v: x.groups, w: x.avgWait, n: x.people }));
+        if (days > 62) {
+          const wk = [];
+          d.days.forEach((x, i) => {
+            if (i % 7 === 0) wk.push({ label: dShort(x.d), long: 'week of ' + dShort(x.d), v: 0, n: 0, ws: 0, wn: 0 });
+            const k = wk[wk.length - 1];
+            k.v += x.groups; k.n += x.people;
+            if (x.avgWait != null) { k.ws += x.avgWait * x.groups; k.wn += x.groups; }
+          });
+          wk.forEach(k => { k.w = k.wn ? Math.round(k.ws / k.wn) : null; });
+          pts = wk;
+        }
+        $('#u-days-h', root).textContent = days > 62 ? 'groups by week' : 'groups by day';
+        columns($('#u-days', root), pts, { name: 'Groups by ' + (days > 62 ? 'week' : 'day'),
+          tip: p => [plural(p.v, 'group'), p.long + ' · ' + plural(p.n, 'person', 'people') + (p.w != null ? ' · waited ' + minsText(p.w) : '')],
+          table: { head: ['groups', 'people', 'average wait'], row: p => [count(p.v), count(p.n), minsText(p.w)] } });
+      }
+      const hs = d.hours.map(h => h.h), hp = [];
+      if (hs.length) for (let h = Math.min(...hs); h <= Math.max(...hs); h++) {
+        const x = d.hours.find(y => y.h === h) || { groups: 0, avgWait: null };
+        hp.push({ label: hourName(h), long: hourName(h) + ' to ' + hourName((h + 1) % 24), v: x.groups, w: x.avgWait });
+      }
+      columns($('#u-hours', root), hp, { name: 'Groups joining per hour',
+        tip: p => [plural(p.v, 'group'), p.long + (p.w != null ? ' · waited ' + minsText(p.w) : '')],
+        table: { head: ['groups', 'average wait'], row: p => [count(p.v), minsText(p.w)] } });
+      const SHORT = ['< 10', '10–20', '20–30', '30–45', '45–60', '60+'];
+      const wp = d.waits.length ? WAITS.map((label, i) => { const x = d.waits.find(y => y.b === i); return { label: SHORT[i] + ' min', long: label, v: x ? x.groups : 0 }; }) : [];
+      columns($('#u-waits', root), wp, { name: 'How long groups waited',
+        tip: p => [plural(p.v, 'group'), 'waited ' + p.long],
+        table: { head: ['groups'], row: p => [count(p.v)] } });
+
+      bars($('#u-out', root), [
+        { k: 'seated', label: 'seated', v: T.seated }, { k: 'noShow', label: 'no-show', v: T.noShow },
+        { k: 'left', label: 'left the queue', v: T.left }, { k: 'waiting', label: 'still waiting', v: T.waiting }
+      ].filter(x => x.v > 0), count);
+      bars($('#u-size', root), d.sizes.map(x => ({ k: x.k, label: sizeName(x.k), v: x.groups, sub: plural(x.people, 'person', 'people') })), count);
+      bars($('#u-src', root), d.sources.map(x => ({ k: x.k, label: JOIN[x.k] || x.k, v: x.groups })), count);
+      const brc = $('#u-br-card', root);
+      if ((!f.branch && mine.length > 1) === brc.hidden) slide(brc, !f.branch && mine.length > 1);
+      bars($('#u-br', root), d.byBranch.slice().sort((a, b) => b.groups - a.groups).map(x => ({ k: x.id, label: x.name, v: x.groups, sub: 'waits ' + minsText(x.avgWait) })), count);
+      bindMore(root);
+    }
+
+    $('#u-range', root).addEventListener('click', e => {
+      const c = e.target.closest('[data-r]'); if (!c || c.dataset.r === f.range) return;
+      if (c.dataset.r === 'custom') { const r = range(); f.from = r.from; f.to = r.to; }
+      f.range = c.dataset.r; load();
+    });
+    $('#u-from', root).addEventListener('change', e => { f.from = e.target.value; load(); });
+    $('#u-to', root).addEventListener('change', e => { f.to = e.target.value; load(); });
+    if ($('#u-branch', root)) $('#u-branch', root).addEventListener('click', e => { const c = e.target.closest('[data-b]'); if (!c || c.dataset.b === f.branch) return; f.branch = c.dataset.b; load(); });
+    st.live = () => load(true);
+    load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(true); }, 20000);
     st.leave = () => clearInterval(timer);
   };
 
@@ -758,8 +963,9 @@
     const fit = Math.max(2, Math.floor(((host.clientWidth || 600) - 54) / 58));
     const every = Math.max(1, Math.ceil(pts.length / fit));
     $('.a-xs', host).innerHTML = pts.map((p, i) => i % every === 0 ? `<span style="left:${(i + .5) / pts.length * 100}%">${esc(p.label)}</span>` : '').join('');
-    $('.a-more-body', host).innerHTML = `<table class="a-table"><thead><tr><th></th><th class="is-n">${o.money ? 'sales' : 'orders'}</th><th class="is-n">${o.money ? 'orders' : 'sales'}</th></tr></thead><tbody>
-      ${pts.map(p => `<tr><td>${esc(p.long)}</td><td class="is-n">${o.money ? money(p.v) : count(p.v)}</td><td class="is-n">${o.money ? count(p.n) : money(p.s)}</td></tr>`).join('')}</tbody></table>`;
+    const tb = o.table || { head: [o.money ? 'sales' : 'orders', o.money ? 'orders' : 'sales'], row: p => [o.money ? money(p.v) : count(p.v), o.money ? count(p.n) : money(p.s)] };
+    $('.a-more-body', host).innerHTML = `<table class="a-table"><thead><tr><th></th>${tb.head.map(h => `<th class="is-n">${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${pts.map(p => `<tr><td>${esc(p.long)}</td>${tb.row(p).map(v => `<td class="is-n">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
   function niceTicks(max, least) {
     if (!max) return [0, least];
