@@ -70,7 +70,7 @@ html.o-lock, html.o-lock body { overflow: hidden; }
 .o-pic.is-blank img { width: 46%; transform: none; }
 .o-txt { flex: 1; min-width: 0; }
 .o-txt h4 { margin: 0; font: 700 19px/1.1 var(--display); letter-spacing: 1px; }
-.o-txt p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.o-txt p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--soft); }   /* the whole description, never cut */
 .o-price { font: 700 19px/1 var(--display); letter-spacing: 1px; }
 .o-price.is-pop { animation: q-pop .4s var(--spring); }
 .o-item.is-out { opacity: .6; }

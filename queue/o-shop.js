@@ -173,6 +173,8 @@ window.FO = window.FO || {};
     // whole cakes: one card per cake, a button per size (each size is its own menu item)
     const plain = m => m.name.replace(/\s*\([^)]*whole\)\s*$/i, '');
     const serves = m => m.soldOut ? 'This size is sold out today.' : (m.about || '');
+    // the cake's own description comes from its slice
+    const about = m => (list().find(x => x.id === m.base) || {}).about || '';
     const whole = g => {
       const m = g.find(x => cart[x.id] && !x.soldOut) || g.find(x => !x.soldOut) || g[0];
       return `
@@ -180,6 +182,7 @@ window.FO = window.FO || {};
         <div class="o-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
         <div class="o-txt">
           <h4>${esc(plain(m))}</h4>
+          ${about(m) ? `<p>${esc(about(m))}</p>` : ''}
           <div class="o-sizes" role="radiogroup" aria-label="Size of ${esc(plain(m))}">
             ${g.map(x => `<button type="button" class="o-size${x === m ? ' is-on' : ''}${x.soldOut ? ' is-gone' : ''}" role="radio" aria-checked="${x === m}" data-size="${esc(x.id)}">${esc(x.size || x.name)}<i>${cart[x.id] || ''}</i></button>`).join('')}
           </div>
