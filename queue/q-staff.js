@@ -152,7 +152,7 @@
             <a href="./?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">customer page</a>
             ${orders ? `<a href="order.html?b=${encodeURIComponent(bid)}&try=1" target="_blank" rel="noopener">takeaway page</a>` : ''}
             ${orders ? '<a href="printer.html" target="_blank" rel="noopener">kitchen slips</a>' : ''}
-            <a href="admin.html" target="_blank" rel="noopener">owner dashboard</a>
+            <a href="admin.html" target="_blank" rel="noopener">fluffle HQ (owners)</a>
             ${FQ.app && FQ.app.how() ? '<button type="button" id="install2">install as an app</button>' : ''}
             <button type="button" id="signout">sign out</button>
           </div>

@@ -370,13 +370,14 @@ html.is-app .s-toast { bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px
 [data-fluffle] i svg { display: block; width: 100%; height: auto; }
 [data-fluffle] b { font: 400 23px/1 var(--chunky); letter-spacing: .3px; animation: fl-word .5s .12s var(--spring) both; }
 [data-fluffle]:hover i { animation: fl-wiggle .6s var(--spring); }
+[data-fluffle] em { margin-left: 1px; padding: 4px 7px 3px; border-radius: 8px; background: rgba(251, 245, 232, .18); font: 400 19px/1 var(--chunky); font-style: normal; letter-spacing: .5px; animation: fl-word .5s .24s var(--spring) both; }
 [data-fluffle].is-big { align-self: center; color: var(--navy); gap: 10px; }
 [data-fluffle].is-big i { width: 50px; }
 [data-fluffle].is-big b { font-size: 36px; }
 @keyframes fl-in { 0% { opacity: 0; transform: translateY(8px) scale(.5) rotate(-14deg); } 100% { opacity: 1; transform: none; } }
 @keyframes fl-word { 0% { opacity: 0; transform: translateX(-6px); } 100% { opacity: 1; transform: none; } }
 @keyframes fl-wiggle { 30% { transform: rotate(-10deg) scale(1.1); } 65% { transform: rotate(6deg); } }
-@media (prefers-reduced-motion: reduce) { [data-fluffle] i, [data-fluffle] b { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { [data-fluffle] i, [data-fluffle] b, [data-fluffle] em { animation: none !important; } }
 
 /* refresh: round arrow in the Fluffle top bars; spins, then the page reloads */
 .q-refresh { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(251, 245, 232, .12); color: var(--cream); cursor: pointer; transition: background .2s, transform .25s var(--spring); }

@@ -96,7 +96,9 @@
     cloudP = cloudP || fetch('../img/cloud.svg').then(r => r.text()).catch(() => '');
     cloudP.then(svg => FQ.$$('[data-fluffle]').forEach(el => {
       if (el.dataset.done) return;
-      el.innerHTML = `<i aria-hidden="true">${svg}</i><b>fluffle</b>`;
+      // data-fluffle="hq": Fluffle HQ, the owners' back office (admin.html)
+      el.innerHTML = `<i aria-hidden="true">${svg}</i><b>fluffle</b>` + (el.dataset.fluffle === 'hq' ? '<em>HQ</em>' : '');
+      if (el.dataset.fluffle === 'hq') el.setAttribute('aria-label', 'Fluffle HQ');
       el.dataset.done = 1;
     }));
   };

@@ -1,4 +1,5 @@
-/* Fluffle dashboard (admin.html): for owners and managers, on a phone or a laptop.
+/* Fluffle HQ (admin.html): the back office for owners and managers, on a phone or a laptop.
+   (Fluffle itself is the counter app, staff.html.)
    today  every branch right now: sales so far, queue, kitchen, low stock, open orders
    sales  any date range: totals, by day, busy hours, branches, how people ordered and paid,
           best sellers, and a spreadsheet download
@@ -73,13 +74,13 @@
     'owner-only': 'Only an owner can do that.',
     'last-owner': 'There has to be at least one owner.',
     'not-found': 'That isn\'t there any more, so the page has been refreshed.',
-    'too-many': 'The dashboard is full. Remove someone first.',
+    'too-many': 'Fluffle HQ is full. Remove someone first.',
     'bad-photo': 'That file isn\'t a photo we can use. Try a JPG or PNG.',
     busy: 'That\'s a lot of photos at once. Please wait a few minutes.',
     offline: 'No connection. Check the internet and try again.',
     'not-ready': 'Photo upload isn\'t switched on yet.',
     pin: 'That PIN isn\'t right. Try again.',
-    staff: 'That\'s a staff PIN: it opens the staff app. The dashboard is for owners and managers.',
+    staff: 'That\'s a staff PIN: it opens Fluffle at the counter. Fluffle HQ is for owners and managers.',
     'no-pin': 'Couldn\'t make a PIN just now. Please try again.'
   };
   const say = e => SAY[e && e.message] || 'Sorry, that didn\'t go through. Please try again.';
@@ -272,7 +273,7 @@
     st.live = null;
     if (st.leave) { st.leave(); st.leave = null; }
     app.innerHTML = `<div class="a-gate"><div class="a-gate-card">
-      <div class="a-gate-top"><span data-fluffle></span><span class="q-quiet" style="color:rgba(251,245,232,.85)">dashboard</span></div>
+      <div class="a-gate-top"><span data-fluffle="hq"></span></div>
       <div class="q-card" style="display:flex;flex-direction:column;gap:16px">${inner}</div></div></div>`;
     FQ.logo();
   }
@@ -281,7 +282,7 @@
     gate(`
       <form class="a-pin-in" id="a-in" novalidate>
         <h1 class="q-h">sign in</h1>
-        <p class="q-fine">Type your 6-digit PIN.</p>
+        <p class="q-fine">Type your 6-digit PIN. Fluffle HQ is for owners and managers.</p>
         <div class="s-dots" id="a-dots" aria-label="PIN">${'<i></i>'.repeat(6)}</div>
         <div class="s-keys" id="a-keys">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}
@@ -344,10 +345,10 @@
     const me = st.me;
     app.innerHTML = `
       <header class="a-top">
-        <div class="a-top-in"><span data-fluffle></span><span class="a-top-title">dashboard</span>
+        <div class="a-top-in"><span data-fluffle="hq"></span>
           ${FQ.refreshBtn()}
           <button class="a-me" type="button" id="a-me" aria-label="Your account"><i>${esc(first(me.name).slice(0, 1))}</i><span class="q-keep">${esc(first(me.name))}</span></button></div>
-        <nav class="a-tabs" id="a-tabs" aria-label="Dashboard">
+        <nav class="a-tabs" id="a-tabs" aria-label="Fluffle HQ">
           ${tabs().map(t => `<button class="a-tab" type="button" data-tab="${t.id}">${t.label}</button>`).join('')}
           <span class="a-tab-ink is-still" id="a-ink"></span>
         </nav>
@@ -367,7 +368,9 @@
     if (k.classList.contains('is-still')) requestAnimationFrame(() => requestAnimationFrame(() => k.classList.remove('is-still')));
     t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
   }
-  addEventListener('resize', () => { const k = $('#a-ink'); if (k) { k.classList.add('is-still'); ink(); } });
+  const reInk = () => { const k = $('#a-ink'); if (k) { k.classList.add('is-still'); ink(); } };
+  addEventListener('resize', reInk);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', reInk);   // tab widths change once the fonts arrive
 
   const VIEWS = {};
   function route() {
@@ -398,13 +401,13 @@
       <div class="o-sh-top"><div><h2 class="q-h q-keep">${esc(me.name)}</h2>
         <p class="q-quiet">${me.role === 'owner' ? 'owner · every branch' : 'manager · ' + esc(myBranches().map(branchName).join(', '))}</p></div>
         <button class="o-x" type="button" data-close aria-label="Close">×</button></div>
-      <div><h3 class="a-h3">your PIN</h3>
-        <p class="q-fine">You sign in with your own 6-digit PIN, here and in the staff app.</p>
-        <button class="q-btn is-wide is-ghost" type="button" id="a-newpin" style="margin-top:12px">get a new PIN</button>
+      <div><h3 class="a-h3">your <span class="q-keep">PIN</span></h3>
+        <p class="q-fine">The same 6-digit PIN signs you in here in Fluffle HQ and in Fluffle at the counter.</p>
+        <button class="q-btn is-wide is-ghost" type="button" id="a-newpin" style="margin-top:12px">get a new <span class="q-keep">PIN</span></button>
         <p class="a-hint" style="margin-top:8px">Your old PIN stops working, and your other phones, laptops and tablets are signed out.</p></div>
       <div><h3 class="a-h3">the rest of the system</h3>
         <div class="a-links is-big">
-          <a href="staff.html" target="_blank" rel="noopener">staff app</a>
+          <a href="staff.html" target="_blank" rel="noopener">fluffle (counter app)</a>
           <a href="printer.html" target="_blank" rel="noopener">kitchen slips</a>
           <a href="./" target="_blank" rel="noopener">customer queue page</a>
           <a href="order.html?try=1" target="_blank" rel="noopener">takeaway page</a>
@@ -504,7 +507,7 @@
 
   /* ---------- every screen of a branch, one tap away ---------- */
   const BRANCH_LINKS = [
-    { href: 'staff.html?b=', label: 'staff app' }, { href: 'screen.html?b=', label: 'call screen' },
+    { href: 'staff.html?b=', label: 'fluffle (counter)' }, { href: 'screen.html?b=', label: 'call screen' },
     { href: './?b=', label: 'queue page' }, { href: 'order.html?b=', label: 'takeaway page', end: '&try=1' },
     { href: 'poster.html?b=', label: 'QR poster' }
   ];
@@ -1424,7 +1427,7 @@
   VIEWS.team = main => {
     const all = C.branches.map(b => b.id);
     const root = view(main, `
-      <div class="a-head"><div><h1 class="q-h">team</h1><p>Everyone signs in with their own 6-digit PIN. Owners see and change everything. Managers see their branches here and in the staff app. Staff use the staff app at their branches.</p></div></div>
+      <div class="a-head"><div><h1 class="q-h">team</h1><p>Everyone signs in with their own 6-digit PIN. Owners see and change everything. Managers see their branches here in Fluffle HQ and work in Fluffle at the counter. Staff only use Fluffle at the counter, at their branches.</p></div></div>
       <div class="a-people" id="p-list"></div>
       <div class="a-card"><h3>add someone</h3>
         <form class="a-edit" id="p-add" novalidate>
@@ -1494,9 +1497,9 @@
   function pinSheet(p, pin, self) {
     const staffUrl = new URL('staff.html', location.href).href.replace(/[?#].*$/, '');
     const dashUrl = location.origin + location.pathname;
-    const text = `Hi ${first(p.name)}, your Fluffle PIN is ${pin}.\nStaff app: ${staffUrl}` + (p.role === 'staff' ? '' : `\nDashboard: ${dashUrl}`);
+    const text = `Hi ${first(p.name)}, your Fluffle PIN is ${pin}.\nFluffle, the counter app: ${staffUrl}` + (p.role === 'staff' ? '' : `\nFluffle HQ, for owners and managers: ${dashUrl}`);
     const sh = FO.sheet(`
-      <div class="o-sh-top"><div><h2 class="q-h">${self ? 'your new PIN' : `PIN for <span class="q-keep">${esc(first(p.name))}</span>`}</h2>
+      <div class="o-sh-top"><div><h2 class="q-h">${self ? 'your new <span class="q-keep">PIN</span>' : `<span class="q-keep">PIN</span> for <span class="q-keep">${esc(first(p.name))}</span>`}</h2>
         <p class="q-quiet">${esc(roleLine(Object.assign({ branches: [] }, p)))}</p></div>
         <button class="o-x" type="button" data-close aria-label="Close">×</button></div>
       <div class="a-pin" aria-label="PIN ${pin.split('').join(' ')}">${pin.split('').map((d, i) => `<b style="animation-delay:${calm ? 0 : 140 + i * 70}ms">${d}</b>`).join('')}</div>
@@ -1541,7 +1544,7 @@
   /* ---------- start ---------- */
   function boot() {
     const m = /invite=([0-9a-f]{32})/.exec(location.hash) || /^([0-9a-f]{32})$/.exec(sessionStorage.getItem('fo-admin-invite') || '');
-    if (!S.rpc) { gate('<h1 class="q-h">dashboard</h1><p class="q-fine">The dashboard needs the live database, which isn\'t set up on this copy of the site.</p>'); return; }
+    if (!S.rpc) { gate('<h1 class="q-h">fluffle <span class="q-keep">HQ</span></h1><p class="q-fine">Fluffle HQ needs the live database, which isn\'t set up on this copy of the site.</p>'); return; }
     let note = '';
     if (m) {   // the old one-time links: Fluffle signs in with PINs now
       sessionStorage.removeItem('fo-admin-invite');
@@ -1549,10 +1552,10 @@
       note = 'Fluffle signs in with a 6-digit PIN now. Ask the owner for yours.';
     }
     if (!token()) { signIn(note); return; }
-    gate('<p class="a-empty">Opening the dashboard…</p>');
+    gate('<p class="a-empty">Opening Fluffle HQ…</p>');
     call('fo_admin_me').then(me => { st.me = me; shell(); }).catch(x => {
       if (x.message === 'auth') { localStorage.removeItem(KEY); signIn('Please sign in again.'); return; }
-      gate(`<h1 class="q-h">dashboard</h1><p class="a-msg">${esc(say(x))}</p><button class="q-btn is-wide" type="button" id="a-retry">try again</button>`);
+      gate(`<h1 class="q-h">fluffle <span class="q-keep">HQ</span></h1><p class="a-msg">${esc(say(x))}</p><button class="q-btn is-wide" type="button" id="a-retry">try again</button>`);
       $('#a-retry').addEventListener('click', boot);
     });
   }

@@ -31,8 +31,6 @@
 .a-top { position: sticky; top: 0; z-index: 30; background: var(--navy); color: var(--cream); padding-top: env(safe-area-inset-top); }
 .a-top-in { width: min(1180px, 100%); margin: 0 auto; display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 18px; }
 .a-top [data-logo] svg { height: 20px; }
-.a-top-title { font: 700 22px/1 var(--display); letter-spacing: 2px; opacity: .8; }
-@media (max-width: 480px) { .a-top-title { display: none; } }
 .a-me { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 6px; border: 0; border-radius: 19px; background: rgba(251, 245, 232, .14); color: var(--cream); cursor: pointer; font: 700 17px/1 var(--display); letter-spacing: 1px; transition: background .2s; }
 .a-top-in .q-refresh { width: 38px; height: 38px; margin-left: auto; }
 .a-top-in .q-refresh + .a-me { margin-left: 0; }
