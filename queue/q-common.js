@@ -87,10 +87,18 @@
   FQ.maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length < 7 ? (p || '') : d.slice(0, 3) + ' ••• ' + d.slice(-4); };
 
   // wordmark (inline so it takes the text colour)
-  let markP = null;
+  let markP = null, cloudP = null;
   FQ.logo = () => {
     markP = markP || fetch('../img/wordmark.svg').then(r => r.text()).catch(() => 'fluffed');
     markP.then(svg => FQ.$$('[data-logo]').forEach(el => { if (!el.dataset.done) { el.innerHTML = svg; el.dataset.done = 1; } }));
+    // Fluffle: the name of the cafe's in-house system (staff app, dashboard). Customers only see Fluffed.
+    if (!FQ.$('[data-fluffle]')) return;
+    cloudP = cloudP || fetch('../img/cloud.svg').then(r => r.text()).catch(() => '');
+    cloudP.then(svg => FQ.$$('[data-fluffle]').forEach(el => {
+      if (el.dataset.done) return;
+      el.innerHTML = `<i aria-hidden="true">${svg}</i><b>fluffle</b>`;
+      el.dataset.done = 1;
+    }));
   };
 
   // sound: a soft two-note chime made in the browser (no audio files to load)

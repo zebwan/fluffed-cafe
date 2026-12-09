@@ -33,22 +33,22 @@
   async function install() {
     const how = FQ.app && FQ.app.how();
     if (how === 'prompt') {
-      if (await FQ.app.install()) toast('Installed. Open Fluffed Staff from the home screen.');
+      if (await FQ.app.install()) toast('Installed. Open Fluffle from the home screen.');
       return;
     }
     if (how) howToInstall(how);
   }
-  if (FQ.app) FQ.app.onChange(() => { if (FQ.app.justInstalled) { FQ.app.justInstalled = false; toast('Installed. Open Fluffed Staff from the home screen.'); } });
+  if (FQ.app) FQ.app.onChange(() => { if (FQ.app.justInstalled) { FQ.app.justInstalled = false; toast('Installed. Open Fluffle from the home screen.'); } });
 
   // browsers without an install pop-up: show the steps in a sheet
   function howToInstall(how) {
     const steps = how === 'ios'
       ? ['Tap the <b>Share</b> button in the browser bar. On some iPads it sits under the <b>•••</b> button.',
          'Choose <b>Add to Home Screen</b>, then <b>Add</b>.',
-         'Open <b>Fluffed Staff</b> from the home screen and sign in once.']
+         'Open <b>Fluffle</b> from the home screen and sign in once.']
       : ['Open this browser\'s menu (<b>⋮</b> or <b>•••</b>).',
          'Choose <b>Install app</b> or <b>Add to Home screen</b>.',
-         'Open <b>Fluffed Staff</b> from the home screen and sign in once.'];
+         'Open <b>Fluffle</b> from the home screen and sign in once.'];
     const el = document.createElement('div');
     el.className = 's-sheet';
     el.innerHTML = `
@@ -75,7 +75,7 @@
     app.innerHTML = `
       <div class="s-login">
         <form class="q-card" id="login">
-          <span data-logo style="color:var(--navy);align-self:center"></span>
+          <span data-fluffle class="is-big"></span>
           <h1 class="q-h" style="font-size:34px">staff sign in</h1>
           <select id="l-branch" aria-label="Branch">
             ${C.branches.map(b => `<option value="${esc(b.id)}"${b.id === pre ? ' selected' : ''}>${esc(b.name.toLowerCase())}</option>`).join('')}
@@ -129,7 +129,7 @@
     const orders = !!(window.FO && FO.staff && FO.ready());
     app.innerHTML = `
       <header class="s-top">
-        <span data-logo></span>
+        <span data-fluffle></span>
         <span class="s-branch">${esc(cfg.name.toLowerCase())}</span>
         ${orders ? `
         <nav class="s-views" id="views" aria-label="Screens" hidden>

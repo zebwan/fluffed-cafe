@@ -1,4 +1,4 @@
-/* Fluffed dashboard (admin.html): for owners and managers, on a phone or a laptop.
+/* Fluffle dashboard (admin.html): for owners and managers, on a phone or a laptop.
    today  every branch right now: sales so far, queue, kitchen, low stock, open orders
    sales  any date range: totals, by day, busy hours, branches, how people ordered and paid,
           best sellers, and a spreadsheet download
@@ -269,7 +269,7 @@
     st.live = null;
     if (st.leave) { st.leave(); st.leave = null; }
     app.innerHTML = `<div class="a-gate"><div class="a-gate-card">
-      <div class="a-gate-top"><span data-logo></span><span class="q-quiet" style="color:rgba(251,245,232,.85)">dashboard</span></div>
+      <div class="a-gate-top"><span data-fluffle></span><span class="q-quiet" style="color:rgba(251,245,232,.85)">dashboard</span></div>
       <div class="q-card" style="display:flex;flex-direction:column;gap:16px">${inner}</div></div></div>`;
     FQ.logo();
   }
@@ -330,8 +330,8 @@
     const guess = info.login || first(info.name).toLowerCase().replace(/[^a-z0-9]/g, '');
     gate(`
       <h1 class="q-h">hi, <span class="q-keep">${esc(first(info.name))}</span></h1>
-      <p class="q-fine">${reset ? 'Pick a new passcode for the Fluffed dashboard.'
-        : `You're joining the Fluffed dashboard as ${info.role === 'owner' ? 'an owner' : 'a manager'}. Pick how you'll sign in.`}</p>
+      <p class="q-fine">${reset ? 'Pick a new passcode for Fluffle, the café dashboard.'
+        : `You're joining Fluffle, the café's dashboard, as ${info.role === 'owner' ? 'an owner' : 'a manager'}. Pick how you'll sign in.`}</p>
       <form id="a-join" novalidate>
         <div><label class="q-label" for="a-login">sign-in name</label>
           <input class="q-input" id="a-login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" value="${esc(guess)}" required>
@@ -384,7 +384,7 @@
     const me = st.me;
     app.innerHTML = `
       <header class="a-top">
-        <div class="a-top-in"><span data-logo></span><span class="a-top-title">dashboard</span>
+        <div class="a-top-in"><span data-fluffle></span><span class="a-top-title">dashboard</span>
           <button class="a-me" type="button" id="a-me" aria-label="Your account"><i>${esc(first(me.name).slice(0, 1))}</i><span class="q-keep">${esc(first(me.name))}</span></button></div>
         <nav class="a-tabs" id="a-tabs" aria-label="Dashboard">
           ${tabs().map(t => `<button class="a-tab" type="button" data-tab="${t.id}">${t.label}</button>`).join('')}
@@ -1528,8 +1528,8 @@
 
   function linkSheet(name, code, reset) {
     const link = location.origin + location.pathname + '#invite=' + code;
-    const text = reset ? `Hi ${first(name)}, here's a link to set a new passcode for the Fluffed dashboard. It works once, for 7 days: ${link}`
-      : `Hi ${first(name)}, here's your link to the Fluffed dashboard. Open it to pick your sign-in name and passcode. It works once, for 7 days: ${link}`;
+    const text = reset ? `Hi ${first(name)}, here's a link to set a new passcode for Fluffle, the Fluffed dashboard. It works once, for 7 days: ${link}`
+      : `Hi ${first(name)}, here's your link to Fluffle, the Fluffed dashboard. Open it to pick your sign-in name and passcode. It works once, for 7 days: ${link}`;
     const sh = FO.sheet(`
       <div class="o-sh-top"><div><h2 class="q-h">send this to <span class="q-keep">${esc(first(name))}</span></h2></div>
         <button class="o-x" type="button" data-close aria-label="Close">×</button></div>

@@ -249,7 +249,7 @@ a { color: inherit; }
 }
 @media (max-width: 640px) {
   .s-top { gap: 10px; padding: 10px 12px; flex-wrap: wrap; }
-  .s-top [data-logo], .s-clock { display: none; }
+  .s-top [data-logo], .s-top [data-fluffle], .s-clock { display: none; }
   .s-wrap { padding: 10px; gap: 10px; }
   .s-next { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: 0 -10px; padding: 0 10px; scrollbar-width: none; }
   .s-next::-webkit-scrollbar { display: none; }
@@ -361,3 +361,17 @@ html.is-app button { -webkit-touch-callout: none; -webkit-user-select: none; use
 html.is-app .s-top { padding-top: max(10px, env(safe-area-inset-top)); }
 html.is-app .s-login { padding-top: max(20px, env(safe-area-inset-top)); }
 html.is-app .s-toast { bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); }
+
+/* Fluffle: the in-house system's name, with the cafe's cloud */
+[data-fluffle] { display: inline-flex; align-items: center; gap: 7px; line-height: 1; color: inherit; }
+[data-fluffle] i { display: block; width: 32px; line-height: 0; transform-origin: 50% 80%; animation: fl-in .7s var(--spring) both; }
+[data-fluffle] i svg { display: block; width: 100%; height: auto; }
+[data-fluffle] b { font: 400 23px/1 var(--chunky); letter-spacing: .3px; animation: fl-word .5s .12s var(--spring) both; }
+[data-fluffle]:hover i { animation: fl-wiggle .6s var(--spring); }
+[data-fluffle].is-big { align-self: center; color: var(--navy); gap: 10px; }
+[data-fluffle].is-big i { width: 50px; }
+[data-fluffle].is-big b { font-size: 36px; }
+@keyframes fl-in { 0% { opacity: 0; transform: translateY(8px) scale(.5) rotate(-14deg); } 100% { opacity: 1; transform: none; } }
+@keyframes fl-word { 0% { opacity: 0; transform: translateX(-6px); } 100% { opacity: 1; transform: none; } }
+@keyframes fl-wiggle { 30% { transform: rotate(-10deg) scale(1.1); } 65% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { [data-fluffle] i, [data-fluffle] b { animation: none !important; } }

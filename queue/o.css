@@ -246,7 +246,7 @@ html.o-lock, html.o-lock body { overflow: hidden; }
 @keyframes s-view-in { from { opacity: 0; transform: translateY(10px); } }
 body:not([data-view="queue"]) .s-qonly { display: none; }
 #app:has(> .s-view) { gap: 0; }
-@media (max-width: 1180px) { .s-views ~ .s-grow ~ .s-clock { display: none; } .s-top:has(.s-views) [data-logo] { display: none; } }
+@media (max-width: 1180px) { .s-views ~ .s-grow ~ .s-clock { display: none; } .s-top:has(.s-views) [data-logo], .s-top:has(.s-views) [data-fluffle] { display: none; } }
 @media (max-width: 760px) {
   .s-views { order: 5; flex-basis: 100%; }
   .s-views button { flex: 1; justify-content: center; padding: 0 8px; }
