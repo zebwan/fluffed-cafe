@@ -13,6 +13,15 @@
 .a-msg { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--pink-soft); color: #8a2346; font-size: 14px; line-height: 1.4; }
 .a-msg:empty { display: none; }
 .a-msg.is-ok { background: var(--sky-soft); color: var(--navy); }
+/* PIN pad sign-in, and a PIN shown once */
+.a-pin-in { display: flex; flex-direction: column; gap: 16px; text-align: center; }
+.a-pin-in .q-fine { margin: 0; }
+.a-pin { display: flex; justify-content: center; gap: 8px; margin: 4px 0; }
+.a-pin b { display: grid; place-items: center; width: min(54px, 13vw); height: 66px; border-radius: 12px; background: var(--navy); color: var(--cream); font: 400 34px/1 var(--chunky); animation: a-pin-pop .55s var(--spring) both; }
+@keyframes a-pin-pop { from { opacity: 0; transform: translateY(16px) scale(.6) rotate(-8deg); } to { opacity: 1; transform: none; } }
+.a-pin-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.a-pin-acts .q-btn { flex: 1 1 200px; }
+@media (prefers-reduced-motion: reduce) { .a-pin b { animation: none; } }
 .a-pass { position: relative; }
 .a-pass .q-input { padding-right: 76px; }
 .a-pass button { position: absolute; right: 6px; top: 6px; height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--cream-deep); cursor: pointer; font: 600 15px/1 var(--display); letter-spacing: 1px; }
@@ -23,6 +32,7 @@
 .a-top-in { width: min(1180px, 100%); margin: 0 auto; display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 18px; }
 .a-top [data-logo] svg { height: 20px; }
 .a-top-title { font: 700 22px/1 var(--display); letter-spacing: 2px; opacity: .8; }
+@media (max-width: 480px) { .a-top-title { display: none; } }
 .a-me { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 6px; border: 0; border-radius: 19px; background: rgba(251, 245, 232, .14); color: var(--cream); cursor: pointer; font: 700 17px/1 var(--display); letter-spacing: 1px; transition: background .2s; }
 .a-top-in .q-refresh { width: 38px; height: 38px; margin-left: auto; }
 .a-top-in .q-refresh + .a-me { margin-left: 0; }
@@ -271,6 +281,7 @@
 .a-person-t b { font: 700 21px/1.1 var(--display); letter-spacing: 1px; }
 .a-person-t span { display: block; font-size: 13px; color: var(--soft); }
 .a-person-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .a-person { grid-template-columns: 44px 1fr; } .a-person-acts { grid-column: 1 / -1; justify-content: flex-start; } }
 .a-link-box { display: flex; gap: 8px; }
 .a-link-box input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border: 2px solid var(--line); border-radius: 8px; background: #fff; font: 500 13px/1 ui-monospace, Menlo, monospace; color: var(--navy); }
 

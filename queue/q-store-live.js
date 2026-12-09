@@ -18,7 +18,7 @@
   const KNOWN = ['no-branch', 'paused', 'closed', 'already', 'bad-input', 'busy', 'gone', 'auth', 'pin', 'locked', 'bad-action',
     'empty', 'menu-changed', 'sold-out', 'bad-time', 'not-ready', // these four come from the orders functions
     'no-stations', 'too-many', 'not-found',                         // these from the printer ones
-    'weak', 'taken', 'invite', 'owner-only', 'last-owner'];          // and these from the dashboard
+    'weak', 'taken', 'invite', 'owner-only', 'last-owner', 'branch', 'staff', 'no-pin'];          // and these from the dashboard
   const listeners = new Set();
 
   /* ---------- calls ---------- */
@@ -151,7 +151,7 @@
     // staff (the session token from sign-in is kept in localStorage "fq-staff" by the staff screen)
     async signIn(bid, pin) {
       const r = await rpc('fq_sign_in', { p_branch: bid, p_pin: String(pin) });
-      return { branch: r.branch, token: r.token };
+      return { branch: r.branch, token: r.token, name: r.name || '' };
     },
     list(bid) { want(bid); return rpc('fq_list', { p_session: token() }); },
     act(bid, id, action) { return rpc('fq_act', { p_session: token(), p_id: String(id), p_action: action }).then(done(action)); },

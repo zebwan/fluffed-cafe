@@ -87,7 +87,7 @@
             <button type="button" data-k="0">0</button>
             <button type="button" class="is-text" data-k="b" aria-label="Delete">←</button>
           </div>
-          <p class="q-fine" id="l-msg" aria-live="polite">${S.mode === 'preview' ? 'Preview PIN: ' + esc(C.demo.pin) : ''}</p>
+          <p class="q-fine" id="l-msg" aria-live="polite">${S.mode === 'preview' ? 'Preview PIN: ' + esc(C.demo.pin) : 'Type your 6-digit PIN.'}</p>
         </form>
         <button class="q-link s-install" id="install" type="button">install as an app on this tablet</button>
       </div>`;
@@ -110,7 +110,7 @@
           session = s; localStorage.setItem(SESSION, JSON.stringify(s));
           board();
         } catch (e) {
-          const msg = { locked: 'Too many wrong tries. Please wait 15 minutes.', offline: 'No internet connection. Check the Wi-Fi and try again.', server: 'Could not reach the queue. Try again in a moment.' }[e.message];
+          const msg = { pin: 'That PIN isn\'t right. Try again.', branch: 'That PIN isn\'t set up for this branch.', locked: 'Too many wrong tries. Please wait 15 minutes.', offline: 'No internet connection. Check the Wi-Fi and try again.', server: 'Could not reach the queue. Try again in a moment.' }[e.message];
           if (msg) $('#l-msg').textContent = msg;
           dots.classList.remove('is-wrong'); void dots.offsetWidth; dots.classList.add('is-wrong');
           FQ.buzz(120); pin = ''; setTimeout(paint, 250);
@@ -146,6 +146,7 @@
         <div class="s-menu">
           <button type="button" id="menu-btn" aria-expanded="false">more</button>
           <div class="s-menu-list" id="menu" hidden>
+            ${session.name ? `<p class="s-menu-who">signed in as <b class="q-keep">${esc(session.name.trim().split(/\s+/)[0])}</b></p>` : ''}
             <a href="screen.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">open TV screen</a>
             <a href="poster.html?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">print QR poster</a>
             <a href="./?b=${encodeURIComponent(bid)}" target="_blank" rel="noopener">customer page</a>

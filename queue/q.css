@@ -164,6 +164,8 @@ a { color: inherit; }
 .s-menu-list { position: absolute; right: 0; top: 48px; z-index: 30; width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: var(--cream); box-shadow: 0 12px 30px rgba(27, 44, 77, .3); }
 .s-menu-list a, .s-menu-list button { display: block; padding: 12px; border: 0; border-radius: 8px; background: none; text-align: left; text-decoration: none; color: var(--navy); font: 700 18px/1 var(--display); letter-spacing: 1px; cursor: pointer; }
 .s-menu-list a:hover, .s-menu-list button:hover { background: var(--sky-soft); }
+.s-menu-who { margin: 0; padding: 8px 12px 6px; font-size: 14px; color: var(--soft); }
+.s-menu-who b { color: var(--navy); }
 
 .s-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; padding: 14px; align-items: start; }
 .s-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }

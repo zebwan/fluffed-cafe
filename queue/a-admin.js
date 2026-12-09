@@ -4,7 +4,7 @@
           best sellers, and a spreadsheet download
    menu   add and edit items with photos; per branch: hide an item or mark it sold out
    stock  counts per branch: each sale takes one off, at 0 the item is sold out everywhere
-   team   owners invite owners and managers with a one-time link (no passwords sent around)
+   team   owners add owners, managers and staff; everyone gets their own 6-digit PIN
    Talks to the public.fo_admin_* database functions (queue-db/dashboard.sql) with its own
    sign-in session, kept in localStorage "fo-admin". Photos go up through the fo-photo function. */
 (function () {
@@ -77,7 +77,10 @@
     'bad-photo': 'That file isn\'t a photo we can use. Try a JPG or PNG.',
     busy: 'That\'s a lot of photos at once. Please wait a few minutes.',
     offline: 'No connection. Check the internet and try again.',
-    'not-ready': 'Photo upload isn\'t switched on yet.'
+    'not-ready': 'Photo upload isn\'t switched on yet.',
+    pin: 'That PIN isn\'t right. Try again.',
+    staff: 'That\'s a staff PIN: it opens the staff app. The dashboard is for owners and managers.',
+    'no-pin': 'Couldn\'t make a PIN just now. Please try again.'
   };
   const say = e => SAY[e && e.message] || 'Sorry, that didn\'t go through. Please try again.';
 
@@ -273,94 +276,51 @@
       <div class="q-card" style="display:flex;flex-direction:column;gap:16px">${inner}</div></div></div>`;
     FQ.logo();
   }
-  const passField = (id, auto, ph) => `<div class="a-pass"><input class="q-input" id="${id}" type="password" autocomplete="${auto}" maxlength="72" placeholder="${ph || ''}" required><button type="button" data-show="${id}">show</button></div>`;
-  function bindShow(root) {
-    $$('[data-show]', root).forEach(b => b.addEventListener('click', () => {
-      const i = $('#' + b.dataset.show);
-      i.type = i.type === 'password' ? 'text' : 'password';
-      b.textContent = i.type === 'password' ? 'show' : 'hide';
-      i.focus();
-    }));
-  }
-
+  // the PIN pad: everyone has their own 6-digit PIN; owners and managers use it here
   function signIn(note) {
     gate(`
-      <h1 class="q-h">sign in</h1>
-      <p class="q-fine">For owners and managers. Staff tablets keep using the branch PIN in the staff app.</p>
-      <form id="a-in" novalidate>
-        <div><label class="q-label" for="a-login">sign-in name</label>
-          <input class="q-input" id="a-login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required></div>
-        <div><label class="q-label" for="a-pass">passcode</label>${passField('a-pass', 'current-password')}</div>
+      <form class="a-pin-in" id="a-in" novalidate>
+        <h1 class="q-h">sign in</h1>
+        <p class="q-fine">Type your 6-digit PIN.</p>
+        <div class="s-dots" id="a-dots" aria-label="PIN">${'<i></i>'.repeat(6)}</div>
+        <div class="s-keys" id="a-keys">
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}
+          <button type="button" class="is-text" data-k="c">clear</button>
+          <button type="button" data-k="0">0</button>
+          <button type="button" class="is-text" data-k="b" aria-label="Delete">←</button>
+        </div>
         <p class="a-msg" id="a-msg" role="alert"></p>
-        <button class="q-btn is-wide" type="submit">sign in</button>
-      </form>
-      <p class="q-fine">Forgot your passcode? An owner can send you a new link from the team page.</p>`);
-    const f = $('#a-in');
-    bindShow(f);
-    if (note) msg($('#a-msg'), note, true);
-    $('#a-login').focus();
-    f.addEventListener('submit', async e => {
-      e.preventDefault();
-      const l = $('#a-login').value.trim(), p = $('#a-pass').value;
-      if (!l || !p) { msg($('#a-msg'), 'Type your sign-in name and passcode.'); return; }
-      const btn = $('[type=submit]', f);
-      btn.disabled = true;
-      try {
-        const r = await open('fo_admin_sign_in', { p_login: l, p_pass: p });
-        signedIn(r);
-      } catch (x) {
-        btn.disabled = false;
-        msg($('#a-msg'), say(x));
-        $('#a-pass').select();
-      }
-    });
-  }
-
-  async function join(code) {
-    gate('<p class="a-empty">Opening your link…</p>');
-    let info;
-    try { info = await open('fo_admin_invite_info', { p_code: code }); } catch (x) {
-      gate(`<h1 class="q-h">link</h1><p class="a-msg">${esc(say(x))}</p>
-        <button class="q-btn is-wide is-ghost" type="button" id="a-go">go to sign in</button>`);
-      sessionStorage.removeItem('fo-admin-invite');
-      $('#a-go').addEventListener('click', () => signIn());
-      return;
-    }
-    const reset = !!info.login;
-    const guess = info.login || first(info.name).toLowerCase().replace(/[^a-z0-9]/g, '');
-    gate(`
-      <h1 class="q-h">hi, <span class="q-keep">${esc(first(info.name))}</span></h1>
-      <p class="q-fine">${reset ? 'Pick a new passcode for Fluffle, the café dashboard.'
-        : `You're joining Fluffle, the café's dashboard, as ${info.role === 'owner' ? 'an owner' : 'a manager'}. Pick how you'll sign in.`}</p>
-      <form id="a-join" novalidate>
-        <div><label class="q-label" for="a-login">sign-in name</label>
-          <input class="q-input" id="a-login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" value="${esc(guess)}" required>
-          <p class="a-hint" style="margin-top:6px">Small letters and numbers, at least 3. You'll type this to sign in.</p></div>
-        <div><label class="q-label" for="a-pass">${reset ? 'new passcode' : 'passcode'}</label>${passField('a-pass', 'new-password', 'at least 8 characters')}
-          <p class="a-hint" style="margin-top:6px">A short phrase is easy to remember, like "pandan cake 2026".</p></div>
-        <p class="a-msg" id="a-msg" role="alert"></p>
-        <button class="q-btn is-wide" type="submit">save and open the dashboard</button>
+        <p class="q-fine">No PIN yet, or forgot it? The owner can make you one on the team page.${S.mode === 'preview' ? ' Preview PIN: ' + esc(C.demo.pin) : ''}</p>
       </form>`);
-    const f = $('#a-join');
-    bindShow(f);
-    $(reset ? '#a-pass' : '#a-login').focus();
-    f.addEventListener('submit', async e => {
-      e.preventDefault();
-      const l = $('#a-login').value.trim().toLowerCase(), p = $('#a-pass').value;
-      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(l)) { msg($('#a-msg'), 'The sign-in name needs 3 or more small letters or numbers (dots and dashes are fine).'); $('#a-login').focus(); return; }
-      if (p.length < 8) { msg($('#a-msg'), SAY.weak); $('#a-pass').focus(); return; }
-      const btn = $('[type=submit]', f);
-      btn.disabled = true;
+    if (note) msg($('#a-msg'), note, true);
+    let pin = '', busy = false;
+    const dots = $('#a-dots');
+    const paint = () => $$('i', dots).forEach((d, i) => d.classList.toggle('is-on', i < pin.length));
+    const press = async k => {
+      if (busy) return;
+      if (k === 'c') pin = ''; else if (k === 'b') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
+      paint();
+      if (pin.length < 6) return;
+      busy = true;
       try {
-        signedIn(await open('fo_admin_join', { p_code: code, p_login: l, p_pass: p }), 'Welcome, ' + first(info.name) + '.');
+        signedIn(await open('fo_admin_pin', { p_pin: pin }));
       } catch (x) {
-        btn.disabled = false;
+        busy = false;
         msg($('#a-msg'), say(x));
+        dots.classList.remove('is-wrong'); void dots.offsetWidth; dots.classList.add('is-wrong');
+        FQ.buzz(120);
+        pin = ''; setTimeout(paint, 250);
       }
-    });
+    };
+    $('#a-keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
+    document.onkeydown = e => {
+      if (!$('#a-keys')) { document.onkeydown = null; return; }
+      if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('b');
+    };
   }
 
   function signedIn(r, hello) {
+    document.onkeydown = null;
     sessionStorage.removeItem('fo-admin-invite');
     localStorage.setItem(KEY, JSON.stringify({ token: r.token }));
     st.me = r.me;
@@ -438,14 +398,10 @@
       <div class="o-sh-top"><div><h2 class="q-h q-keep">${esc(me.name)}</h2>
         <p class="q-quiet">${me.role === 'owner' ? 'owner · every branch' : 'manager · ' + esc(myBranches().map(branchName).join(', '))}</p></div>
         <button class="o-x" type="button" data-close aria-label="Close">×</button></div>
-      <p class="q-fine">You sign in as <b>${esc(me.login || '')}</b>.</p>
-      <form id="a-pc" class="a-edit" novalidate>
-        <h3 class="a-h3">change passcode</h3>
-        <div><label class="q-label" for="a-old">current passcode</label>${passField('a-old', 'current-password')}</div>
-        <div><label class="q-label" for="a-new">new passcode</label>${passField('a-new', 'new-password', 'at least 8 characters')}</div>
-        <p class="a-msg" id="a-pc-msg" role="alert"></p>
-        <button class="q-btn is-wide" type="submit">save new passcode</button>
-      </form>
+      <div><h3 class="a-h3">your PIN</h3>
+        <p class="q-fine">You sign in with your own 6-digit PIN, here and in the staff app.</p>
+        <button class="q-btn is-wide is-ghost" type="button" id="a-newpin" style="margin-top:12px">get a new PIN</button>
+        <p class="a-hint" style="margin-top:8px">Your old PIN stops working, and your other phones, laptops and tablets are signed out.</p></div>
       <div><h3 class="a-h3">the rest of the system</h3>
         <div class="a-links is-big">
           <a href="staff.html" target="_blank" rel="noopener">staff app</a>
@@ -456,16 +412,13 @@
         </div>
         <p class="a-hint" style="margin-top:8px">Each branch's own screens are on its card in "today".</p></div>
       <button class="q-btn is-wide is-ghost" type="button" id="a-out" style="margin:8px 0 18px">sign out</button>`, { label: 'Your account' });
-    bindShow(sh.card);
-    $('#a-pc', sh.card).addEventListener('submit', async e => {
-      e.preventDefault();
-      const o = $('#a-old', sh.card).value, n = $('#a-new', sh.card).value;
-      if (n.length < 8) { msg($('#a-pc-msg', sh.card), SAY.weak); return; }
+    $('#a-newpin', sh.card).addEventListener('click', async e => {
+      if (!sure(e.currentTarget, 'new PIN · sure?')) return;
       try {
-        await call('fo_admin_passcode', { p_old: o, p_new: n });
-        msg($('#a-pc-msg', sh.card), 'Saved. Other phones and laptops signed in as you have been signed out.', true);
-        $('#a-old', sh.card).value = ''; $('#a-new', sh.card).value = '';
-      } catch (x) { msg($('#a-pc-msg', sh.card), x.message === 'login' ? 'The current passcode isn\'t right.' : say(x)); }
+        const r = await call('fo_admin_new_pin', { p_id: null });
+        sh.close();
+        setTimeout(() => pinSheet(me, r.pin, true), calm ? 0 : 260);
+      } catch (x) { if (x.message !== 'auth') toast(say(x)); }
     });
     $('#a-out', sh.card).addEventListener('click', async () => {
       try { await call('fo_admin_sign_out'); } catch (x) { /* signed out here anyway */ }
@@ -1450,20 +1403,37 @@
   };
 
   /* ================= team ================= */
+  const ROLES = [{ id: 'staff', label: 'staff' }, { id: 'manager', label: 'a manager' }, { id: 'owner', label: 'an owner' }];
+  const roleLine = p => p.role === 'owner' ? 'owner · every branch'
+    : (p.role === 'manager' ? 'manager · ' : 'staff · ') + (p.branches.length ? p.branches.map(branchName).join(', ') : 'no branches');
+  const roleChips = (id, on) => `<div class="a-chips" id="${id}">${ROLES.map(r =>
+    `<button class="s-chip${r.id === on ? ' is-on' : ''}" type="button" data-role="${r.id}">${r.label}</button>`).join('')}</div>`;
+  const branchChips = (id, all, on) => `<div class="a-chips" id="${id}">${all.map(b =>
+    `<button class="s-chip${on.includes(b) ? ' is-on' : ''}" type="button" data-b="${esc(b)}">${esc(branchName(b))}</button>`).join('')}</div>`;
+  // role chips that open or close the branch picker (owners work everywhere)
+  function bindRole(host, chips, wrap, set) {
+    $('#' + chips, host).addEventListener('click', e => {
+      const c = e.target.closest('[data-role]'); if (!c) return;
+      set(c.dataset.role);
+      $$('#' + chips + ' .s-chip', host).forEach(x => x.classList.toggle('is-on', x === c));
+      const w = $('#' + wrap, host), want = c.dataset.role !== 'owner';
+      if (want === w.hidden) slide(w, want);
+    });
+  }
+
   VIEWS.team = main => {
     const all = C.branches.map(b => b.id);
     const root = view(main, `
-      <div class="a-head"><div><h1 class="q-h">team</h1><p>Owners see everything. Managers see their branches and can count stock and mark things sold out.</p></div></div>
+      <div class="a-head"><div><h1 class="q-h">team</h1><p>Everyone signs in with their own 6-digit PIN. Owners see and change everything. Managers see their branches here and in the staff app. Staff use the staff app at their branches.</p></div></div>
       <div class="a-people" id="p-list"></div>
       <div class="a-card"><h3>add someone</h3>
         <form class="a-edit" id="p-add" novalidate>
           <div><label class="q-label" for="p-name">their name</label><input class="q-input" id="p-name" maxlength="40" placeholder="e.g. Mei Ling"></div>
-          <div><label class="q-label">they are</label><div class="a-chips" id="p-role">
-            <button class="s-chip is-on" type="button" data-role="manager">a manager</button><button class="s-chip" type="button" data-role="owner">an owner</button></div></div>
-          <div id="p-bwrap"><label class="q-label">their branches</label><div class="a-chips" id="p-br">${all.map(b => `<button class="s-chip" type="button" data-b="${esc(b)}">${esc(branchName(b))}</button>`).join('')}</div></div>
+          <div><label class="q-label">they are</label>${roleChips('p-role', 'staff')}</div>
+          <div id="p-bwrap"><label class="q-label">their branches</label>${branchChips('p-br', all, all.length === 1 ? all : [])}</div>
           <p class="a-msg" id="p-msg" role="alert"></p>
-          <button class="q-btn" type="submit" style="align-self:flex-start">make their link</button>
-          <p class="a-hint" style="margin:0">They get a link that works once, for 7 days. They pick their own sign-in name and passcode there.</p>
+          <button class="q-btn" type="submit" style="align-self:flex-start">make their PIN</button>
+          <p class="a-hint" style="margin:0">Fluffle picks the PIN, so no two people share one. You see it once, and you can make a new one any time.</p>
         </form></div>`);
     let people = [];
 
@@ -1472,14 +1442,12 @@
     }
     function paint() {
       keyed($('#p-list', root), people, p => p.id, 'a-person', p => {
-        const where = p.role === 'owner' ? 'owner · every branch' : 'manager · ' + (p.branches.length ? p.branches.map(branchName).join(', ') : 'no branches');
-        const state = p.joined ? 'signs in as ' + esc(p.login) + (p.seenAt ? ' · last seen ' + ago(p.seenAt) : '')
-          : p.linkOpen ? 'hasn\'t opened their link yet' : 'their link has expired';
+        const state = !p.hasPin ? 'no PIN yet' : p.seenAt ? 'last seen ' + ago(p.seenAt) : 'hasn\'t signed in yet';
         return `<span class="a-av">${esc(first(p.name).slice(0, 1))}</span>
-          <div class="a-person-t"><b class="q-keep">${esc(p.name)}${p.me ? ' (you)' : ''}</b><span>${esc(where)}</span><span>${state}</span></div>
+          <div class="a-person-t"><b class="q-keep">${esc(p.name)}${p.me ? ' (you)' : ''}</b><span>${esc(roleLine(p))}</span><span>${state}</span></div>
           <div class="a-person-acts">
             <button class="a-small-btn is-ghost" type="button" data-edit>change</button>
-            <button class="a-small-btn is-ghost" type="button" data-link>${p.joined ? 'new passcode link' : 'new link'}</button>
+            <button class="a-small-btn is-ghost" type="button" data-pin>new PIN</button>
             ${p.me ? '' : '<button class="a-small-btn is-ghost a-danger" type="button" data-rm>remove</button>'}</div>`;
       });
     }
@@ -1488,38 +1456,33 @@
       if (!row) return;
       const p = people.find(x => x.id === row.dataset.k);
       if (!p) return;
-      if (e.target.closest('[data-link]')) {
-        try { const r = await call('fo_admin_relink', { p_id: p.id }); linkSheet(p.name, r.code, p.joined); load(); } catch (x) { if (x.message !== 'auth') toast(say(x)); }
-      } else if (e.target.closest('[data-rm]')) {
-        const b = e.target.closest('[data-rm]');
-        if (!sure(b, 'remove · sure?')) return;
+      const pinBtn = e.target.closest('[data-pin]'), rmBtn = e.target.closest('[data-rm]');
+      if (pinBtn) {
+        if (!sure(pinBtn, 'new PIN · sure?')) return;
+        try { const r = await call('fo_admin_new_pin', { p_id: p.id }); pinSheet(p, r.pin, p.me); load(); } catch (x) { if (x.message !== 'auth') toast(say(x)); }
+      } else if (rmBtn) {
+        if (!sure(rmBtn, 'remove · sure?')) return;
         try { await call('fo_admin_member_remove', { p_id: p.id }); toast(p.name + ' can no longer sign in.'); load(); } catch (x) { if (x.message !== 'auth') toast(say(x)); }
       } else if (e.target.closest('[data-edit]')) memberSheet(p, all, load);
     });
     const form = $('#p-add', root);
-    let role = 'manager';
-    $('#p-role', root).addEventListener('click', e => {
-      const c = e.target.closest('[data-role]'); if (!c) return;
-      role = c.dataset.role;
-      $$('#p-role .s-chip', root).forEach(x => x.classList.toggle('is-on', x === c));
-      const w = $('#p-bwrap', root);
-      if ((role === 'manager') === w.hidden) slide(w, role === 'manager');
-    });
+    let role = 'staff';
+    bindRole(root, 'p-role', 'p-bwrap', r => { role = r; });
     $('#p-br', root).addEventListener('click', e => { const c = e.target.closest('[data-b]'); if (c) c.classList.toggle('is-on'); });
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const name = $('#p-name', root).value.trim();
       const bs = $$('#p-br .is-on', root).map(c => c.dataset.b);
-      if (!name) { msg($('#p-msg', root), 'Type their name.'); return; }
-      if (role === 'manager' && !bs.length) { msg($('#p-msg', root), 'Pick at least one branch for a manager.'); return; }
+      if (!name) { msg($('#p-msg', root), 'Type their name.'); $('#p-name', root).focus(); return; }
+      if (role !== 'owner' && !bs.length) { msg($('#p-msg', root), 'Pick at least one branch.'); return; }
       const btn = $('[type=submit]', form);
       btn.disabled = true;
       try {
-        const r = await call('fo_admin_invite', { p_name: name, p_role: role, p_branches: bs });
+        const r = await call('fo_admin_add', { p_name: name, p_role: role, p_branches: bs });
         msg($('#p-msg', root), '');
         $('#p-name', root).value = '';
-        $$('#p-br .is-on', root).forEach(c => c.classList.remove('is-on'));
-        linkSheet(name, r.code, false);
+        if (all.length > 1) $$('#p-br .is-on', root).forEach(c => c.classList.remove('is-on'));
+        pinSheet({ name, role, branches: role === 'owner' ? [] : bs }, r.pin, false);
         load();
       } catch (x) { msg($('#p-msg', root), say(x)); }
       btn.disabled = false;
@@ -1527,21 +1490,26 @@
     load();
   };
 
-  function linkSheet(name, code, reset) {
-    const link = location.origin + location.pathname + '#invite=' + code;
-    const text = reset ? `Hi ${first(name)}, here's a link to set a new passcode for Fluffle, the Fluffed dashboard. It works once, for 7 days: ${link}`
-      : `Hi ${first(name)}, here's your link to Fluffle, the Fluffed dashboard. Open it to pick your sign-in name and passcode. It works once, for 7 days: ${link}`;
+  // a PIN, shown once: big digits, copy, and (for someone else) send it on WhatsApp
+  function pinSheet(p, pin, self) {
+    const staffUrl = new URL('staff.html', location.href).href.replace(/[?#].*$/, '');
+    const dashUrl = location.origin + location.pathname;
+    const text = `Hi ${first(p.name)}, your Fluffle PIN is ${pin}.\nStaff app: ${staffUrl}` + (p.role === 'staff' ? '' : `\nDashboard: ${dashUrl}`);
     const sh = FO.sheet(`
-      <div class="o-sh-top"><div><h2 class="q-h">send this to <span class="q-keep">${esc(first(name))}</span></h2></div>
+      <div class="o-sh-top"><div><h2 class="q-h">${self ? 'your new PIN' : `PIN for <span class="q-keep">${esc(first(p.name))}</span>`}</h2>
+        <p class="q-quiet">${esc(roleLine(Object.assign({ branches: [] }, p)))}</p></div>
         <button class="o-x" type="button" data-close aria-label="Close">×</button></div>
-      <p class="q-fine">${reset ? 'They pick a new passcode there; their old one stops working then.' : 'They pick their own sign-in name and passcode there.'} The link works once and ends in 7 days. Send it privately: whoever opens it first gets in.</p>
-      <div class="a-link-box"><input readonly value="${esc(link)}" aria-label="Link"><button class="q-btn" type="button" id="l-copy" style="min-height:46px;font-size:20px;padding:8px 16px">copy</button></div>
-      <a class="q-btn is-ghost is-wide" id="l-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">send on whatsapp</a>
-      <div style="height:18px"></div>`, { label: 'Link' });
-    $('#l-copy', sh.card).addEventListener('click', async e => {
-      const inp = $('input', sh.card);
-      try { await navigator.clipboard.writeText(link); } catch (x) { inp.select(); document.execCommand('copy'); }
-      e.currentTarget.textContent = 'copied';
+      <div class="a-pin" aria-label="PIN ${pin.split('').join(' ')}">${pin.split('').map((d, i) => `<b style="animation-delay:${calm ? 0 : 140 + i * 70}ms">${d}</b>`).join('')}</div>
+      <p class="q-fine">${self ? 'Write it down: it\'s shown only now. Your old PIN has stopped working.'
+        : `Give it to ${esc(first(p.name))} privately. It's shown only now. If it gets lost, make a new one here.`}</p>
+      <div class="a-pin-acts">
+        <button class="q-btn" type="button" id="pn-copy">copy</button>
+        ${self ? '' : `<a class="q-btn is-ghost" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">send on whatsapp</a>`}
+      </div>
+      <button class="q-btn is-wide is-ghost" type="button" data-close style="margin:2px 0 18px">done</button>`, { label: 'PIN' });
+    $('#pn-copy', sh.card).addEventListener('click', async e => {
+      const b = e.currentTarget;
+      try { await navigator.clipboard.writeText(pin); b.textContent = 'copied'; } catch (x) { b.textContent = pin; }
     });
   }
 
@@ -1550,27 +1518,18 @@
     const sh = FO.sheet(`
       <div class="o-sh-top"><div><h2 class="q-h q-keep">${esc(p.name)}</h2></div><button class="o-x" type="button" data-close aria-label="Close">×</button></div>
       <form class="a-edit" id="ms" novalidate>
-        <div><label class="q-label">they are</label><div class="a-chips" id="ms-role">
-          <button class="s-chip${role === 'manager' ? ' is-on' : ''}" type="button" data-role="manager">a manager</button>
-          <button class="s-chip${role === 'owner' ? ' is-on' : ''}" type="button" data-role="owner">an owner</button></div></div>
-        <div id="ms-bwrap"${role === 'owner' ? ' hidden' : ''}><label class="q-label">their branches</label><div class="a-chips" id="ms-br">
-          ${all.map(b => `<button class="s-chip${p.branches.includes(b) ? ' is-on' : ''}" type="button" data-b="${esc(b)}">${esc(branchName(b))}</button>`).join('')}</div></div>
+        <div><label class="q-label">they are</label>${roleChips('ms-role', role)}</div>
+        <div id="ms-bwrap"${role === 'owner' ? ' hidden' : ''}><label class="q-label">their branches</label>${branchChips('ms-br', all, p.branches)}</div>
         <p class="a-msg" id="ms-msg" role="alert"></p>
         <button class="q-btn is-wide" type="submit">save</button><div style="height:12px"></div>
       </form>`, { label: 'Change ' + p.name });
     const c = sh.card;
-    $('#ms-role', c).addEventListener('click', e => {
-      const b = e.target.closest('[data-role]'); if (!b) return;
-      role = b.dataset.role;
-      $$('#ms-role .s-chip', c).forEach(x => x.classList.toggle('is-on', x === b));
-      const w = $('#ms-bwrap', c);
-      if ((role === 'manager') === w.hidden) slide(w, role === 'manager');
-    });
+    bindRole(c, 'ms-role', 'ms-bwrap', r => { role = r; });
     $('#ms-br', c).addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) b.classList.toggle('is-on'); });
     $('#ms', c).addEventListener('submit', async e => {
       e.preventDefault();
       const bs = $$('#ms-br .is-on', c).map(x => x.dataset.b);
-      if (role === 'manager' && !bs.length) { msg($('#ms-msg', c), 'Pick at least one branch for a manager.'); return; }
+      if (role !== 'owner' && !bs.length) { msg($('#ms-msg', c), 'Pick at least one branch.'); return; }
       try {
         await call('fo_admin_member_save', { p_id: p.id, p_role: role, p_branches: bs });
         sh.close(); toast('Saved.'); reload();
@@ -1581,11 +1540,15 @@
 
   /* ---------- start ---------- */
   function boot() {
-    // the link's code leaves the address bar at once, but a refresh still finds it
     const m = /invite=([0-9a-f]{32})/.exec(location.hash) || /^([0-9a-f]{32})$/.exec(sessionStorage.getItem('fo-admin-invite') || '');
     if (!S.rpc) { gate('<h1 class="q-h">dashboard</h1><p class="q-fine">The dashboard needs the live database, which isn\'t set up on this copy of the site.</p>'); return; }
-    if (m) { sessionStorage.setItem('fo-admin-invite', m[1]); history.replaceState(null, '', location.pathname + location.search); join(m[1]); return; }
-    if (!token()) { signIn(); return; }
+    let note = '';
+    if (m) {   // the old one-time links: Fluffle signs in with PINs now
+      sessionStorage.removeItem('fo-admin-invite');
+      history.replaceState(null, '', location.pathname + location.search);
+      note = 'Fluffle signs in with a 6-digit PIN now. Ask the owner for yours.';
+    }
+    if (!token()) { signIn(note); return; }
     gate('<p class="a-empty">Opening the dashboard…</p>');
     call('fo_admin_me').then(me => { st.me = me; shell(); }).catch(x => {
       if (x.message === 'auth') { localStorage.removeItem(KEY); signIn('Please sign in again.'); return; }
