@@ -101,6 +101,16 @@
     }));
   };
 
+  // refresh: the round-arrow button in the Fluffle top bars (the installed app has no browser refresh)
+  FQ.refreshBtn = () => '<button class="q-refresh" type="button" data-refresh aria-label="Refresh" title="Refresh">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>';
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-refresh]');
+    if (!b || b.classList.contains('is-going')) return;
+    b.classList.add('is-going');
+    setTimeout(() => location.reload(), 450);
+  });
+
   // sound: a soft two-note chime made in the browser (no audio files to load)
   let ac = null;
   FQ.sound = {

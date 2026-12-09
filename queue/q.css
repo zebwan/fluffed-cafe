@@ -375,3 +375,14 @@ html.is-app .s-toast { bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px
 @keyframes fl-word { 0% { opacity: 0; transform: translateX(-6px); } 100% { opacity: 1; transform: none; } }
 @keyframes fl-wiggle { 30% { transform: rotate(-10deg) scale(1.1); } 65% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) { [data-fluffle] i, [data-fluffle] b { animation: none !important; } }
+
+/* refresh: round arrow in the Fluffle top bars; spins, then the page reloads */
+.q-refresh { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(251, 245, 232, .12); color: var(--cream); cursor: pointer; transition: background .2s, transform .25s var(--spring); }
+.q-refresh:hover { background: rgba(251, 245, 232, .22); }
+.q-refresh:active { transform: scale(.88); }
+.q-refresh svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s var(--spring); }
+.q-refresh:hover svg { transform: rotate(50deg); }
+.q-refresh.is-going { background: rgba(251, 245, 232, .22); }
+.q-refresh.is-going svg { animation: q-spin .55s cubic-bezier(.45, 0, .3, 1) infinite; }
+@keyframes q-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .q-refresh.is-going svg { animation: none; opacity: .5; } }

@@ -142,6 +142,7 @@
         <span class="s-grow"></span>
         <button class="s-toggle s-qonly" id="open" type="button"><i></i><span>queue open</span></button>
         <span class="s-clock" id="clock"></span>
+        ${FQ.refreshBtn()}
         <div class="s-menu">
           <button type="button" id="menu-btn" aria-expanded="false">more</button>
           <div class="s-menu-list" id="menu" hidden>
@@ -152,7 +153,6 @@
             ${orders ? '<a href="printer.html" target="_blank" rel="noopener">kitchen slips</a>' : ''}
             <a href="admin.html" target="_blank" rel="noopener">owner dashboard</a>
             ${FQ.app && FQ.app.how() ? '<button type="button" id="install2">install as an app</button>' : ''}
-            ${FQ.app && FQ.app.installed() ? '<button type="button" id="reload">refresh the board</button>' : ''}
             <button type="button" id="signout">sign out</button>
           </div>
         </div>
@@ -216,7 +216,6 @@
     document.addEventListener('click', () => { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); });
     $('#signout').addEventListener('click', () => { localStorage.removeItem(SESSION); session = null; location.href = 'staff.html?b=' + encodeURIComponent(bid); });
     if ($('#install2')) $('#install2').addEventListener('click', install);
-    if ($('#reload')) $('#reload').addEventListener('click', () => location.reload());
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; paint(true); } });
     $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-size]'); if (b) { size = b.dataset.size; paint(true); } });
     app.addEventListener('click', e => {

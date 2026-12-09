@@ -385,6 +385,7 @@
     app.innerHTML = `
       <header class="a-top">
         <div class="a-top-in"><span data-fluffle></span><span class="a-top-title">dashboard</span>
+          ${FQ.refreshBtn()}
           <button class="a-me" type="button" id="a-me" aria-label="Your account"><i>${esc(first(me.name).slice(0, 1))}</i><span class="q-keep">${esc(first(me.name))}</span></button></div>
         <nav class="a-tabs" id="a-tabs" aria-label="Dashboard">
           ${tabs().map(t => `<button class="a-tab" type="button" data-tab="${t.id}">${t.label}</button>`).join('')}
