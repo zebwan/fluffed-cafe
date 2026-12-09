@@ -388,3 +388,46 @@ body:not([data-view="queue"]) .s-qonly { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .o-invite-pics img, .o-status.is-ready .o-num, .o-kt.is-late header time { animation: none; }
 }
+
+/* ---------- staff: cloud printers (kitchen bar button + printers sheet) ---------- */
+.o-kds-bar .s-grow { flex: 1; }
+.o-pbtn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
+  border: 2px solid rgba(251, 245, 232, .3); background: none; color: var(--cream); cursor: pointer; white-space: nowrap;
+  font: 700 16px/1 var(--display); letter-spacing: 1px; animation: q-pop .45s var(--spring);
+  transition: border-color .3s, transform .4s var(--spring); }
+.o-pbtn:active { transform: scale(.94); }
+.o-pbtn.is-bad { border-color: #e5536f; }
+.o-pbtn i, .o-pdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8d96a5; transition: background .3s; }
+.o-pbtn.is-ok i, .o-pdot.is-ok { background: #45d16b; }
+.o-pbtn.is-busy i, .o-pdot.is-busy { background: #45d16b; animation: o-blink .6s steps(2) infinite; }
+.o-pbtn.is-warn i, .o-pdot.is-warn { background: #f3b34c; }
+.o-pbtn.is-bad i, .o-pdot.is-bad { background: #e5536f; animation: o-pulse 1.4s ease-in-out infinite; }
+@keyframes o-blink { 50% { opacity: .25; } }
+@keyframes o-pulse { 50% { box-shadow: 0 0 0 6px rgba(229, 83, 111, .25); } }
+.o-plist { display: flex; flex-direction: column; gap: 12px; }
+.o-pcard { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; background: #fff; border: 2px solid var(--line);
+  animation: q-pop .45s var(--spring) both; }
+.o-pcard.is-quiet { animation: none; }
+.o-pcard header { display: flex; align-items: center; gap: 10px; }
+.o-pcard header b { font: 700 22px/1.1 var(--display); letter-spacing: 1px; }
+.o-pcard header span { margin-left: auto; font-size: 14px; color: var(--soft); text-align: right; }
+.o-pcard .q-label { margin: 2px 0 -4px; }
+.o-pst { display: flex; flex-wrap: wrap; gap: 6px; }
+.o-pst .s-chip { transition: background .25s, color .25s, border-color .25s, transform .4s var(--spring); }
+.o-pst .s-chip:active { transform: scale(.94); }
+.o-plink { display: flex; gap: 8px; }
+.o-plink .q-input { height: 44px; padding: 0 12px; font: 500 13px/1 ui-monospace, Menlo, monospace; }
+.o-pacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.o-pacts .s-grow { flex: 1; }
+.o-pacts .q-link { font-size: 15px; padding: 6px 2px; }
+.o-pfail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #fde2e7; font-size: 14px; }
+.o-pnone { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--cream-deep); font-size: 15px; }
+.o-padd { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; border: 2px dashed var(--line); }
+.o-padd h3 { margin: 0; font: 700 22px/1 var(--display); letter-spacing: 1px; }
+.o-padd .o-lead { margin: 0; }
+.o-phow { padding: 0 2px 4px; }
+.o-phow summary { cursor: pointer; font: 700 18px/1.2 var(--display); letter-spacing: 1px; }
+.o-phow ol { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 0; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .o-pbtn i, .o-pdot { animation: none !important; } }
+.o-phow[open] ol { animation: o-rise .4s var(--spring); }
+@keyframes o-rise { from { opacity: 0; transform: translateY(-8px); } }

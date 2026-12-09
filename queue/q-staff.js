@@ -301,8 +301,9 @@
       const called = all.filter(t => t.status === 'called').sort((a, c) => c.calledAt - a.calledAt);
       const done = all.filter(t => ['seated', 'skipped', 'cancelled'].includes(t.status)).sort((a, c) => (c.doneAt || 0) - (a.doneAt || 0));
       const counts = { waiting: waiting.length, called: called.length, done: done.length };
-      $$('.s-tab').forEach(el => { el.classList.toggle('is-on', el.dataset.tab === tab); el.querySelector('b').textContent = counts[el.dataset.tab]; });
-      $$('.s-chip').forEach(el => el.classList.toggle('is-on', el.dataset.size === size));
+      // only the queue's own tabs and chips (the orders screens have theirs)
+      $$('#tabs .s-tab').forEach(el => { el.classList.toggle('is-on', el.dataset.tab === tab); el.querySelector('b').textContent = counts[el.dataset.tab]; });
+      $$('#filters .s-chip').forEach(el => el.classList.toggle('is-on', el.dataset.size === size));
 
       let rows = tab === 'waiting' ? waiting : tab === 'called' ? called : done;
       if (size !== 'all') rows = rows.filter(t => t.letter === size);

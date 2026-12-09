@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen printer · Fluffed</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2d497c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="q.css?v=15">
+<link rel="stylesheet" href="print/printer.css?v=15">
+<link rel="modulepreload" href="print/ticket.js?v=15">
+</head>
+<body class="p-body">
+<main class="p-page">
+  <header class="p-top"><span data-logo></span><span class="p-where" id="where"></span></header>
+
+  <section class="p-intro">
+    <h1 class="q-h" id="p-h">kitchen printer</h1>
+    <p id="p-lead">Each order prints one slip per station on a Star mC-Print3: cakes, kitchen and drinks each get their own, cut apart. Pick an order to see its slips exactly as they come out of the printer.</p>
+  </section>
+
+  <div class="p-controls">
+    <div class="p-samples" id="samples"></div>
+    <div class="p-opts">
+      <label class="p-demo"><input type="checkbox" id="o-test"> test order</label>
+      <label class="p-demo"><input type="checkbox" id="o-reprint"> reprint</label>
+      <label><input type="checkbox" id="o-real"> real size</label>
+    </div>
+  </div>
+
+  <section class="p-machine" aria-label="Printer">
+    <div class="p-printer"><span class="p-led" id="led"></span><span class="p-model">Star mC-Print3 · 80 mm</span><span class="p-slot"></span></div>
+    <div class="p-out" id="out" aria-live="polite"></div>
+    <p class="p-status" id="status">warming up the printer…</p>
+  </section>
+
+  <p class="q-fine p-fine">Black only, 80 mm paper. The pictures here are drawn by the same code the printer's server uses, so this is what the paper gets.</p>
+</main>
+<script src="q-config.js?v=15"></script>
+<script src="q-common.js?v=15"></script>
+<script type="module" src="print/printer.js?v=15"></script>
+</body>
+</html>

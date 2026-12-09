@@ -1,0 +1,52 @@
+/* Kitchen printer preview (printer.html) */
+.p-body { background: var(--sky); }
+.p-page { max-width: 1160px; margin: 0 auto; padding: 18px 20px 60px; display: flex; flex-direction: column; gap: 18px; }
+.p-top { display: flex; align-items: center; gap: 12px; color: var(--navy); }
+.p-where { font: 600 16px/1 var(--display); letter-spacing: 1px; }
+.p-intro { background: var(--cream); border-radius: 16px; padding: 22px 24px; display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.p-intro p { margin: 0; font-size: 16px; line-height: 1.5; }
+
+.p-controls { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
+.p-samples { display: flex; flex-wrap: wrap; gap: 8px; }
+.p-chip { height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid var(--navy); background: var(--cream); color: var(--navy);
+  font: 700 16px/1 var(--display); letter-spacing: 1px; cursor: pointer;
+  transition: background .25s, color .25s, transform .45s var(--spring); }
+.p-chip:hover { transform: translateY(-2px); }
+.p-chip:active { transform: scale(.95); }
+.p-chip.is-on { background: var(--navy); color: var(--cream); }
+.p-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.p-opts label { display: inline-flex; gap: 8px; align-items: center; font: 600 16px/1 var(--display); letter-spacing: 1px; color: var(--navy); cursor: pointer; }
+.p-opts input { width: 18px; height: 18px; accent-color: var(--navy); margin: 0; }
+
+.p-machine { background: var(--navy); border-radius: 22px; padding: 22px 22px 18px; color: var(--cream); overflow: hidden; }
+.p-printer { position: relative; z-index: 2; height: 72px; display: flex; align-items: center; gap: 10px; padding: 0 20px 10px;
+  border-radius: 18px 18px 10px 10px; background: linear-gradient(#474c56, #25282e);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .14), 0 10px 20px rgba(0, 0, 0, .3); }
+.p-led { width: 10px; height: 10px; border-radius: 50%; background: #45d16b; box-shadow: 0 0 8px #45d16b; transition: background .3s, box-shadow .3s; }
+.p-led.is-busy { animation: p-blink .5s steps(2) infinite; }
+.p-led.is-off { background: #5a606b; box-shadow: none; }
+@keyframes p-blink { 50% { opacity: .2; } }
+.p-model { font: 500 13px/1 var(--body); color: #aeb5c0; }
+.p-slot { position: absolute; left: 16px; right: 16px; bottom: 9px; height: 7px; border-radius: 4px; background: #0b0c0f; box-shadow: inset 0 2px 3px #000; }
+
+.p-out { --paper: 360px; position: relative; z-index: 1; display: flex; gap: 24px; overflow-x: auto; margin-top: -14px; padding: 0 16px 10px; min-height: 340px; align-items: flex-start; }
+.p-out.is-real { --paper: 80mm; }
+.p-slip { margin: 0; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.p-clip { overflow: hidden; padding: 0 14px 22px; margin: 0 -14px; }
+.p-paper { width: var(--paper); padding: 22px calc(var(--paper) * .05) 0; box-sizing: border-box; background: #fff;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .3); border-radius: 0 0 3px 3px; transition: width .5s var(--spring); }
+.p-paper img { display: block; width: 100%; height: auto; }
+.p-slip figcaption { font: 600 15px/1.2 var(--display); letter-spacing: 1px; color: var(--sky-soft); opacity: 0; transition: opacity .4s; }
+.p-slip.is-cut figcaption { opacity: 1; }
+.p-status { margin: 6px 16px 0; min-height: 20px; font: 600 16px/1.3 var(--display); letter-spacing: 1px; color: var(--sky-soft); }
+.p-fine { color: var(--navy); opacity: .8; max-width: 760px; }
+.is-live .p-samples, .is-live .p-demo { display: none; }
+
+@media (max-width: 640px) {
+  .p-page { padding: 14px 14px 48px; }
+  .p-machine { padding: 16px 12px 14px; border-radius: 18px; }
+  .p-out { --paper: min(330px, 78vw); padding: 0 10px 8px; gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-led.is-busy { animation: none; }
+}

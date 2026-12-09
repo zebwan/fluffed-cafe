@@ -9,7 +9,8 @@
   const st = {
     bid: null, toast: () => {}, list: [], menu: null, menuAt: 0, menuDirty: false,
     view: 'queue', otab: 'kitchen', station: localStorage.getItem('fo-station') || 'all', soldMode: false,
-    known: null, kseen: null, tillSig: '', ok: false
+    known: null, kseen: null, tillSig: '', ok: false,
+    printers: null, psheet: null, psig: ''   // printers: null = printing not set up in the database
   };
   const call = (fn, args) => S.rpc(fn, Object.assign({ p_session: S.token() }, args || {}));
 
@@ -38,6 +39,7 @@
     $$('#views [data-view]').forEach(b => b.classList.toggle('is-on', b.dataset.view === view));
     if (!quiet && location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
     if (view !== 'queue') paint();
+    if (view === 'kitchen' && st.ok) loadPrinters();
   }
 
   function mount(bid, opts) {
@@ -73,6 +75,7 @@
     notice();
     badges();
     paint();
+    if (st.view === 'kitchen' || st.psheet) loadPrinters();
   }
 
   function paint() {
@@ -472,6 +475,7 @@
           </div>
           <span class="s-grow"></span>
           <span class="o-kds-count" id="k-count"></span>
+          <button class="o-pbtn" type="button" id="k-printer" hidden><i></i><span>printers</span></button>
         </div>
         <div class="o-kgrid" id="k-grid"></div>
         <div class="o-kready" id="k-ready"></div>
@@ -484,6 +488,7 @@
   const saveStruck = () => localStorage.setItem('fo-struck', JSON.stringify(struck));
 
   function bindKitchen() {
+    $('#k-printer').addEventListener('click', openPrinters);
     $('#k-st').addEventListener('click', e => {
       const b = e.target.closest('[data-st]'); if (!b) return;
       st.station = b.dataset.st; localStorage.setItem('fo-station', st.station);
@@ -503,7 +508,7 @@
       const k = e.target.closest('[data-k]');
       if (k && card) {
         if (k.dataset.k === 'ready') { card.classList.add('is-leaving'); setTimeout(() => act('ready', card.dataset.kid), 220); }
-        if (k.dataset.k === 'print') printTicket(st.list.find(o => o.id === card.dataset.kid));
+        if (k.dataset.k === 'print') reprint(st.list.find(o => o.id === card.dataset.kid));
         return;
       }
       const back = e.target.closest('[data-back]');
@@ -534,7 +539,7 @@
         ${o.note ? `<p class="o-kt-note">${esc(o.note)}</p>` : ''}
         <footer>
           <button class="s-btn" type="button" data-k="ready">ready</button>
-          <button class="s-btn is-quiet" type="button" data-k="print">print</button>
+          <button class="s-btn is-quiet" type="button" data-k="print">${st.printers && st.printers.length ? 'print again' : 'print'}</button>
         </footer>
       </article>`;
   }
@@ -560,6 +565,202 @@
     $('#k-ready').innerHTML = ready.length
       ? `<span>ready, waiting to go out</span>${ready.map(o => `<button type="button" data-back="${o.id}" title="Back to the kitchen">#${o.n} <small>↩</small></button>`).join('')}`
       : '';
+  }
+
+  /* ---------- cloud printers (queue-db/printing.sql + Edge Function fo-print) ----------
+     Orders print by themselves; this is where staff add a printer, give it its link, choose its
+     stations and see that it's alive. */
+  const ALL_ST = ['kitchen', 'cakes', 'bar'];
+  const printUrl = key => FQ.config.backend.url + '/functions/v1/fo-print/' + key;
+  let ploading = false;
+  async function loadPrinters() {
+    if (ploading) return;
+    ploading = true;
+    try { st.printers = await call('fo_printers'); }
+    catch (e) { if (e.message === 'server') st.printers = null; }   // not installed yet: no button
+    finally { ploading = false; }
+    paintPrinterBtn();
+    if (st.psheet) paintPrinterSheet();
+  }
+
+  function pState(p) {
+    if (!p.online) return { cls: 'is-bad', text: p.seenAt ? 'offline since ' + FQ.clock(p.seenAt) : 'not connected yet' };
+    if (p.status && !/^2/.test(p.status)) return { cls: 'is-warn', text: 'needs a look: ' + p.status.replace(/^\d+\s*/, '').toLowerCase() };
+    if (p.failed.length) return { cls: 'is-warn', text: p.failed.length + " didn't print" };
+    if (p.waiting) return { cls: 'is-busy', text: 'printing, ' + p.waiting + ' to go' };
+    return { cls: 'is-ok', text: 'on, waiting for orders' };
+  }
+
+  function paintPrinterBtn() {
+    const b = $('#k-printer');
+    if (!b) return;
+    const ps = st.printers;
+    b.hidden = !ps;
+    if (!ps) return;
+    let cls = 'is-none', text = 'add a printer';
+    if (ps.length) {
+      const sts = ps.map(pState), worst = ['is-bad', 'is-warn', 'is-busy', 'is-ok'].find(c => sts.some(x => x.cls === c));
+      cls = worst;
+      const n = sts.filter(x => x.cls === worst).length;
+      text = worst === 'is-bad' ? (n > 1 ? n + ' printers offline' : 'printer offline')
+        : worst === 'is-warn' ? (ps.length > 1 ? 'printer needs a look' : sts[0].text)
+        : worst === 'is-busy' ? 'printing'
+        : ps.length > 1 ? ps.length + ' printers on' : 'printer on';
+    }
+    b.className = 'o-pbtn ' + cls;
+    b.querySelector('span').textContent = text;
+    // the kitchen cards say "print again" once a printer is set up
+    if (st.view === 'kitchen') $$('#k-grid [data-k="print"]').forEach(x => { x.textContent = ps.length ? 'print again' : 'print'; });
+  }
+
+  function openPrinters() {
+    if (st.psheet) return;
+    st.psig = '';
+    st.psheet = FO.sheet(`
+      <div class="o-sh-top"><h2 class="q-h">printers</h2><button class="o-x" type="button" data-close aria-label="Close">×</button></div>
+      <p class="o-lead">Orders print by themselves on a Star cloud printer (mC-Print3): one slip per station, cut apart. <a href="printer.html?b=${esc(st.bid)}" target="_blank" rel="noopener">See what a slip looks like</a>.</p>
+      <div class="o-plist" id="p-list"></div>
+      <form class="o-padd" id="p-add">
+        <h3>add a printer</h3>
+        <input class="q-input" id="p-name" maxlength="40" autocomplete="off" placeholder="name, e.g. cake counter" aria-label="Printer name">
+        <div class="o-pst" id="p-new-st">${ALL_ST.map(x => `<button class="s-chip is-on" type="button" data-nst="${x}">${STATION[x]}</button>`).join('')}</div>
+        <p class="o-lead">It prints the slips for the stations you pick. One printer can do all three.</p>
+        <p class="o-err" role="alert"></p>
+        <button class="q-btn is-wide" type="submit">add printer</button>
+      </form>
+      <details class="o-phow">
+        <summary>how to connect the printer</summary>
+        <ol>
+          <li>Plug the printer into the café's router (or put it on the Wi-Fi) and switch it on.</li>
+          <li>Find its address: switch it on while holding the feed button. The test slip shows an IP address, like 192.168.1.50.</li>
+          <li>On a laptop or phone on the same network, type that address into the browser to open the printer's settings.</li>
+          <li>Under CloudPRNT: turn it on, paste the printer link from here as the server URL and set it to check every 10 seconds. Save.</li>
+          <li>The dot here turns green within a few seconds. Tap "print a test slip".</li>
+        </ol>
+      </details>`, { label: 'Printers', onClose: () => { st.psheet = null; } });
+    const root = st.psheet.el;
+    root.addEventListener('click', onPrinterClick);
+    $('#p-add', root).addEventListener('submit', addPrinter);
+    paintPrinterSheet();
+    loadPrinters();
+  }
+
+  function paintPrinterSheet() {
+    const box = st.psheet && $('#p-list', st.psheet.el);
+    if (!box) return;
+    const ps = st.printers || [];
+    const sig = JSON.stringify(ps);
+    if (sig === st.psig) return;
+    const first = !st.psig;
+    st.psig = sig;
+    box.innerHTML = ps.length ? ps.map(p => {
+      const s = pState(p);
+      return `
+        <article class="o-pcard${first ? '' : ' is-quiet'}" data-pid="${esc(p.id)}">
+          <header><i class="o-pdot ${s.cls}"></i><b>${esc(p.name)}</b><span>${esc(s.text)}</span></header>
+          <div class="o-pst">${ALL_ST.map(x => `<button class="s-chip${p.stations.includes(x) ? ' is-on' : ''}" type="button" data-pst="${x}">${STATION[x]}</button>`).join('')}</div>
+          ${p.failed.length ? `<div class="o-pfail"><span>Didn't print:</span>${p.failed.map(f => `<button class="s-chip" type="button" data-again="${esc(f.id)}" data-ast="${esc(f.station)}">#${f.n} ${STATION[f.station] || esc(f.station)} · print again</button>`).join('')}</div>` : ''}
+          <label class="q-label" for="pl-${esc(p.id)}">printer link</label>
+          <div class="o-plink"><input class="q-input" id="pl-${esc(p.id)}" readonly value="${esc(printUrl(p.key))}"><button class="s-btn" type="button" data-copy>copy</button></div>
+          <div class="o-pacts">
+            <button class="s-btn" type="button" data-ptest>print a test slip</button>
+            <a class="s-btn is-quiet" href="printer.html?k=${esc(p.key)}&b=${esc(st.bid)}" target="_blank" rel="noopener">pretend printer</a>
+            <span class="s-grow"></span>
+            <button class="q-link" type="button" data-sure="key">new link</button>
+            <button class="q-link" type="button" data-sure="remove">remove</button>
+          </div>
+        </article>`;
+    }).join('') : `<p class="o-pnone">No printer yet. Add one below, then type its link into the printer's settings.</p>`;
+  }
+
+  const pfail = msg => st.toast(msg || 'Could not reach the printer system. Try again.');
+  async function pcall(fn, args, ok) {
+    try {
+      st.printers = await call(fn, args);
+      paintPrinterSheet(); paintPrinterBtn();
+      if (ok) st.toast(ok);
+      return true;
+    } catch (e) {
+      pfail(e.message === 'no-stations' ? 'A printer needs at least one station.' : e.message === 'too-many' ? 'That is the most printers one branch can have.' : null);
+      return false;
+    }
+  }
+
+  const sure = new WeakMap();
+  async function onPrinterClick(e) {
+    const t = e.target;
+    const nst = t.closest('[data-nst]');
+    if (nst) { nst.classList.toggle('is-on'); return; }
+    const card = t.closest('[data-pid]');
+    if (!card) return;
+    const p = (st.printers || []).find(x => x.id === card.dataset.pid);
+    if (!p) return;
+    const pst = t.closest('[data-pst]');
+    if (pst) {
+      const next = ALL_ST.filter(x => (x === pst.dataset.pst) !== p.stations.includes(x));
+      if (!next.length) { pfail('A printer needs at least one station.'); return; }
+      pst.classList.toggle('is-on');
+      pcall('fo_printer_save', { p_id: p.id, p_name: p.name, p_stations: next });
+      return;
+    }
+    if (t.closest('[data-copy]')) {
+      const b = t.closest('[data-copy]'), inp = $('input', card);
+      inp.select();
+      try { await navigator.clipboard.writeText(inp.value); } catch (err) { document.execCommand('copy'); }
+      b.textContent = 'copied';
+      setTimeout(() => { b.textContent = 'copy'; }, 1600);
+      return;
+    }
+    if (t.closest('[data-ptest]')) {
+      pcall('fo_printer_test', { p_id: p.id }, p.online ? 'Test slip sent. It prints in a few seconds.' : 'Test slip waiting. It prints as soon as the printer connects.');
+      return;
+    }
+    const again = t.closest('[data-again]');
+    if (again) {
+      try {
+        await call('fo_reprint', { p_id: again.dataset.again, p_station: again.dataset.ast });
+        st.toast('Sent to the printer again.');
+        loadPrinters();
+      } catch (err) { pfail(); }
+      return;
+    }
+    const b = t.closest('[data-sure]');
+    if (b) {
+      // two taps: the first one asks
+      if (!sure.get(b)) {
+        sure.set(b, true);
+        const was = b.textContent;
+        b.textContent = b.dataset.sure === 'key' ? 'the printer must get the new link · sure?' : 'remove this printer · sure?';
+        setTimeout(() => { sure.delete(b); if (b.isConnected) b.textContent = was; }, 3500);
+        return;
+      }
+      if (b.dataset.sure === 'key') pcall('fo_printer_new_key', { p_id: p.id }, 'New link made. Type it into the printer.');
+      else pcall('fo_printer_remove', { p_id: p.id }, 'Printer removed.');
+    }
+  }
+
+  async function addPrinter(e) {
+    e.preventDefault();
+    const root = st.psheet.el, err = $('#p-add .o-err', root);
+    const stations = $$('#p-new-st .is-on', root).map(x => x.dataset.nst);
+    if (!stations.length) { err.textContent = 'Pick at least one station.'; return; }
+    err.textContent = '';
+    const btn = $('#p-add [type=submit]', root);
+    btn.disabled = true;
+    const ok = await pcall('fo_printer_save', { p_id: '', p_name: $('#p-name', root).value, p_stations: stations }, 'Printer added. Now type its link into the printer.');
+    btn.disabled = false;
+    if (ok) { $('#p-name', root).value = ''; $$('#p-new-st .s-chip', root).forEach(x => x.classList.add('is-on')); }
+  }
+
+  // "print again" from a kitchen card: the cloud printer when there is one, else the tablet's print dialog
+  async function reprint(o) {
+    if (!o) return;
+    if (!st.printers || !st.printers.length) { printTicket(o); return; }
+    try {
+      const r = await call('fo_reprint', { p_id: o.id, p_station: st.station });
+      st.toast(r.slips ? `#${o.n}: ${r.slips === 1 ? 'slip' : r.slips + ' slips'} sent to the printer.` : 'Nothing for this station on that order.');
+      loadPrinters();
+    } catch (e) { pfail(); }
   }
 
   // browser print of one ticket (kitchen printer through the tablet's print dialog)

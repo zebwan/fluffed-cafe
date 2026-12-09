@@ -16,7 +16,8 @@
   if (/^eyJ/.test(B.key)) headers.Authorization = 'Bearer ' + B.key; // older JWT-style keys
   const SESSION = 'fq-staff';
   const KNOWN = ['no-branch', 'paused', 'closed', 'already', 'bad-input', 'busy', 'gone', 'auth', 'pin', 'locked', 'bad-action',
-    'empty', 'menu-changed', 'sold-out', 'bad-time', 'not-ready']; // the last four come from the orders functions
+    'empty', 'menu-changed', 'sold-out', 'bad-time', 'not-ready', // these four come from the orders functions
+    'no-stations', 'too-many', 'not-found'];                        // and these from the printer ones
   const listeners = new Set();
 
   /* ---------- calls ---------- */
