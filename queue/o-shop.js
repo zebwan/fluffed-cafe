@@ -12,6 +12,49 @@ window.FO = window.FO || {};
   FO.isPhoto = img => /^(https?:|data:|blob:)/.test(img || '');
   FO.pic = img => !img ? ROOT + 'img/cloud-sticker.png' : FO.isPhoto(img) ? img : ROOT + img;
   FO.img = img => `<img src="${esc(FO.pic(img))}" alt="" loading="lazy" decoding="async"${FO.isPhoto(img) ? ' class="is-photo"' : ''}>`;
+  const FRAME = {};   // where the cake sits inside each cut-out picture (FO.frame)
+  // A cut-out is centred on the cake itself, not on its shadow, and every one is sized alike.
+  // Measured once per picture from its see-through pixels. A solid photo (no see-through corners)
+  // fills the box instead, like an uploaded photo.
+  const BOX = 1.25;   // .o-pic is 5:4 (width / height); keep the two in step
+  FO.frame = img => {
+    const src = img.getAttribute('src') || '';
+    if (img.classList.contains('is-photo') || img.closest('.is-blank')) return;   // uploaded photos already fill the box; the placeholder keeps its own look
+    const put = f => {
+      if (f === 'photo') { img.classList.add('is-photo', 'is-framed'); return; }
+      const iw = f ? Math.min(2.4, 0.74 / f.bw, 0.74 * f.ar / (BOX * f.bh)) : 0.94;
+      const fx = f ? f.x : 0.5, fy = f ? f.y : 0.5;
+      img.style.setProperty('--iw', iw.toFixed(4));
+      img.style.setProperty('--l', (0.5 - iw * fx).toFixed(4));
+      img.style.setProperty('--t', (0.5 - iw * BOX * fy / (f ? f.ar : 1.5)).toFixed(4));
+      img.style.setProperty('--ox', (fx * 100).toFixed(1) + '%');
+      img.style.setProperty('--oy', (fy * 100).toFixed(1) + '%');
+      img.classList.add('is-framed');
+    };
+    if (FRAME[src] !== undefined) { put(FRAME[src]); return; }
+    const go = () => {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) { put(null); return; }
+      const k = Math.min(1, 160 / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+      let f = null;
+      try {
+        const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, cw, ch);
+        const d = x.getImageData(0, 0, cw, ch).data;
+        const a = (xx, yy) => d[(yy * cw + xx) * 4 + 3];
+        if (a(0, 0) > 250 && a(cw - 1, 0) > 250 && a(0, ch - 1) > 250 && a(cw - 1, ch - 1) > 250) { FRAME[src] = 'photo'; put('photo'); return; }
+        let l = cw, r = -1, t = ch, b = -1;
+        for (let yy = 0; yy < ch; yy++) for (let xx = 0; xx < cw; xx++) {
+          if (d[(yy * cw + xx) * 4 + 3] > 230) { if (xx < l) l = xx; if (xx > r) r = xx; if (yy < t) t = yy; if (yy > b) b = yy; }
+        }
+        // the soft shadow is left out by the 230 cut
+        if (r >= 0) f = { x: (l + r + 1) / 2 / cw, y: (t + b + 1) / 2 / ch, bw: (r - l + 1) / cw, bh: (b - t + 1) / ch, ar: w / h };
+      } catch (e) { f = null; }
+      FRAME[src] = f; put(f);
+    };
+    if (img.complete && img.naturalWidth) go(); else { img.addEventListener('load', go, { once: true }); img.addEventListener('error', () => put(null), { once: true }); }
+  };
+
   FO.rm = sen => { const v = (sen || 0) / 100; return 'RM ' + (Number.isInteger(v) ? v : v.toFixed(2)); };
   FO.rm2 = sen => 'RM ' + ((sen || 0) / 100).toFixed(2);
   FO.count = items => (items || []).reduce((a, i) => a + i.qty, 0);
@@ -106,6 +149,16 @@ window.FO = window.FO || {};
     const pic = m => FO.img(m.img);
     // counted stock: the most this branch can still sell (null = not counted)
     const most = m => Math.min(20, m.left == null ? 20 : m.left);
+    const priceOf = m => FO.rm(m.price) + (!m.soldOut && m.left != null ? `<small class="o-left">only ${m.left} left</small>` : '');
+    const qty = m => `
+        <div class="o-qty">
+          <button class="o-add" type="button" data-d="1"${m.soldOut ? ' disabled' : ''} aria-label="Add ${esc(m.name)}">${m.soldOut ? 'sold out' : 'add'}</button>
+          <div class="o-step">
+            <button type="button" data-d="-1" aria-label="One less ${esc(m.name)}">−</button>
+            <output>${cart[m.id] || 0}</output>
+            <button type="button" data-d="1" aria-label="One more ${esc(m.name)}">+</button>
+          </div>
+        </div>`;
     const item = m => `
       <article class="o-item${m.soldOut ? ' is-out' : ''}${cart[m.id] ? ' is-in' : ''}" data-id="${esc(m.id)}">
         <div class="o-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
@@ -113,16 +166,68 @@ window.FO = window.FO || {};
           <h4>${esc(m.name)}</h4>
           ${m.about ? `<p>${esc(m.about)}</p>` : ''}
         </div>
-        <span class="o-price">${m.soldOut ? 'sold out today' : FO.rm(m.price)}${!m.soldOut && m.left != null ? `<small class="o-left">only ${m.left} left</small>` : ''}</span>
-        <div class="o-qty">
-          <button class="o-add" type="button" data-d="1"${m.soldOut ? ' disabled' : ''} aria-label="Add ${esc(m.name)}">add</button>
-          <div class="o-step">
-            <button type="button" data-d="-1" aria-label="One less ${esc(m.name)}">−</button>
-            <output>${cart[m.id] || 0}</output>
-            <button type="button" data-d="1" aria-label="One more ${esc(m.name)}">+</button>
-          </div>
-        </div>
+        <span class="o-price">${priceOf(m)}</span>
+        ${qty(m)}
       </article>`;
+
+    // whole cakes: one card per cake, a button per size (each size is its own menu item)
+    const plain = m => m.name.replace(/\s*\([^)]*whole\)\s*$/i, '');
+    const serves = m => m.soldOut ? 'This size is sold out today.' : (m.about || '');
+    const whole = g => {
+      const m = g.find(x => cart[x.id] && !x.soldOut) || g.find(x => !x.soldOut) || g[0];
+      return `
+      <article class="o-item is-whole${g.every(x => x.soldOut) ? ' is-out' : ''}${cart[m.id] ? ' is-in' : ''}" data-id="${esc(m.id)}">
+        <div class="o-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
+        <div class="o-txt">
+          <h4>${esc(plain(m))}</h4>
+          <div class="o-sizes" role="radiogroup" aria-label="Size of ${esc(plain(m))}">
+            ${g.map(x => `<button type="button" class="o-size${x === m ? ' is-on' : ''}${x.soldOut ? ' is-gone' : ''}" role="radio" aria-checked="${x === m}" data-size="${esc(x.id)}">${esc(x.size || x.name)}<i>${cart[x.id] || ''}</i></button>`).join('')}
+          </div>
+          <p class="o-serves">${esc(serves(m))}</p>
+        </div>
+        <span class="o-price">${priceOf(m)}</span>
+        ${qty(m)}
+      </article>`;
+    };
+    function pickSize(card, id) {
+      const m = list().find(x => x.id === id);
+      if (!m || card.dataset.id === id) return;
+      card.dataset.id = id;
+      card.classList.toggle('is-in', !!cart[id]);
+      $$('.o-size', card).forEach(b => { const on = b.dataset.size === id; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
+      $('.o-serves', card).textContent = serves(m);
+      const pr = $('.o-price', card); pr.innerHTML = priceOf(m); pop(pr);
+      const add = $('.o-add', card);
+      add.disabled = !!m.soldOut; add.textContent = m.soldOut ? 'sold out' : 'add'; add.setAttribute('aria-label', 'Add ' + m.name);
+      $('.o-step output', card).textContent = cart[id] || 0;
+    }
+    const pop = el => { el.classList.remove('is-pop'); void el.offsetWidth; el.classList.add('is-pop'); };
+
+    // left and right arrows beside each row
+    const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    function arrows(t) {
+      const row = t.parentElement, max = t.scrollWidth - t.clientWidth - 2;
+      row.firstElementChild.setAttribute('aria-disabled', t.scrollLeft <= 2);
+      row.lastElementChild.setAttribute('aria-disabled', t.scrollLeft >= max);
+      row.classList.toggle('is-fit', max <= 0);
+    }
+    const arrowsAll = () => $$('.o-slides', host).forEach(arrows);
+    function go(t, dir) {
+      const card = t.querySelector('.o-item');
+      if (!card) return;
+      const gap = parseFloat(getComputedStyle(t).columnGap) || 0, w = card.offsetWidth + gap;
+      const per = Math.max(1, Math.floor((t.clientWidth + gap) / w));
+      t.scrollBy({ left: dir * per * w, behavior: noMotion.matches ? 'auto' : 'smooth' });
+    }
+    let tick = 0;
+    host.addEventListener('scroll', e => {
+      const t = e.target;
+      if (!t.classList || !t.classList.contains('o-slides') || tick) return;
+      tick = requestAnimationFrame(() => { tick = 0; arrows(t); });
+    }, { capture: true, passive: true });
+    if ('ResizeObserver' in window) new ResizeObserver(() => arrowsAll()).observe(host);
+    const HEAD = { cakes: 'by the slice', 'whole cakes': '7.5" or 10"' };
 
     function draw() {
       const items = list();
@@ -132,24 +237,41 @@ window.FO = window.FO || {};
       });
       save();
       sig = items.map(m => m.id + m.price + m.soldOut + m.img + m.left).join();
+      const kept = {};
+      $$('.o-slides', host).forEach(t => { kept[t.dataset.track] = t.scrollLeft; });
       const cats = [...new Set(items.map(m => m.cat))];
-      host.innerHTML = `
-        <nav class="o-cats" aria-label="Menu sections">
-          ${cats.map((c, i) => `<button type="button" class="o-cat${i ? '' : ' is-on'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
-        </nav>
-        ${cats.map(c => `
+      // every section on one page, each a row you slide sideways; sold-out cards go to the end
+      const row = c => {
+        const its = items.filter(m => m.cat === c), groups = [], seen = {};
+        its.forEach(m => {
+          if (!m.base) { groups.push(m); return; }
+          if (!seen[m.base]) groups.push(seen[m.base] = []);
+          seen[m.base].push(m);
+        });
+        const cards = groups.map(g => Array.isArray(g) ? { out: g.every(x => x.soldOut), html: whole(g) } : { out: !!g.soldOut, html: item(g) })
+          .sort((a, b) => a.out - b.out);
+        return `
           <section class="o-sec" data-sec="${esc(c)}">
-            <h3 class="o-sec-h">${esc(c)}${c === 'cakes' ? ' <small>by the slice</small>' : ''}</h3>
-            ${items.some(m => m.cat === c && m.sample) ? '<p class="o-sample">Sample dishes for now, while the café\'s full menu is on its way.</p>' : ''}
-            <div class="o-items">${items.filter(m => m.cat === c).map(item).join('')}</div>
-          </section>`).join('')}
+            <h3 class="o-sec-h">${esc(c)}${HEAD[c] ? ` <small>${esc(HEAD[c])}</small>` : ''}</h3>
+            ${its.some(m => m.sample) ? '<p class="o-sample">Sample dishes for now, while the café\'s full menu is on its way.</p>' : ''}
+            <div class="o-slide">
+              <button class="o-arrow" type="button" data-go="-1" aria-label="Back through ${esc(c)}" aria-disabled="true">${ARROW}</button>
+              <div class="o-slides" data-track="${esc(c)}">${cards.map(x => x.html).join('')}</div>
+              <button class="o-arrow is-next" type="button" data-go="1" aria-label="More ${esc(c)}">${ARROW}</button>
+            </div>
+          </section>`;
+      };
+      host.innerHTML = `
+        ${cats.map(row).join('')}
         <div class="o-bar" id="o-bar">
           <button class="q-btn is-wide o-bar-btn" type="button" data-review>
             <span class="o-bar-n" id="o-n">0</span><span>view order</span><span class="o-bar-t" id="o-t"></span>
           </button>
         </div>`;
+      $$('.o-slides', host).forEach(t => { if (kept[t.dataset.track]) t.scrollLeft = kept[t.dataset.track]; });
+      $$('.o-pic img', host).forEach(FO.frame);
       bar(false);
-      watchCats();
+      arrowsAll();
     }
 
     function bar(bump) {
@@ -172,24 +294,11 @@ window.FO = window.FO || {};
         card.classList.toggle('is-in', q > 0);
         const out = card.querySelector('output');
         out.textContent = q;
-        out.classList.remove('is-pop'); void out.offsetWidth; out.classList.add('is-pop');
+        pop(out);
       }
+      const badge = host.querySelector(`.o-size[data-size="${CSS.escape(id)}"] i`);
+      if (badge) badge.textContent = q || '';
       bar(true);
-    }
-
-    // highlight the section in view
-    let io = null;
-    function watchCats() {
-      if (io) io.disconnect();
-      if (!('IntersectionObserver' in window)) return;
-      io = new IntersectionObserver(es => {
-        es.forEach(e => {
-          if (!e.isIntersecting) return;
-          const c = e.target.dataset.sec;
-          $$('.o-cat', host).forEach(b => b.classList.toggle('is-on', b.dataset.cat === c));
-        });
-      }, { rootMargin: '-30% 0px -60% 0px' });
-      $$('.o-sec', host).forEach(s => io.observe(s));
     }
 
     host.addEventListener('click', e => {
@@ -200,8 +309,10 @@ window.FO = window.FO || {};
         FQ.buzz(10);
         return;
       }
-      const c = e.target.closest('[data-cat]');
-      if (c) { const s = host.querySelector(`.o-sec[data-sec="${CSS.escape(c.dataset.cat)}"]`); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const a = e.target.closest('[data-go]');
+      if (a) { if (a.getAttribute('aria-disabled') !== 'true') go(a.parentElement.querySelector('.o-slides'), Number(a.dataset.go)); return; }
+      const z = e.target.closest('[data-size]');
+      if (z) { pickSize(z.closest('.o-item'), z.dataset.size); FQ.buzz(8); return; }
       if (e.target.closest('[data-review]')) review();
     });
 
@@ -313,6 +424,7 @@ window.FO = window.FO || {};
           if (!view) { btn.disabled = false; return; }
           cart = {}; save(); bar(false);
           $$('.o-item.is-in', host).forEach(c => { c.classList.remove('is-in'); c.querySelector('output').textContent = 0; });
+          $$('.o-size i', host).forEach(i => { i.textContent = ''; });
           sh.close();
           if (o.onPaid) o.onPaid(view);
         } catch (x) {

@@ -238,7 +238,7 @@
 .a-line-sw { display: flex; align-items: center; gap: 18px; }
 .a-line-sw label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--soft); }
 .a-preview { padding: 14px; border-radius: 16px; background: var(--sky-soft); }
-.a-preview .o-item { background: var(--cream); }
+.a-preview .o-item { max-width: 200px; margin: 0 auto; background: var(--cream); }
 .a-bar-actions { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px; align-items: center; margin: 0 -20px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(251, 245, 232, 0), var(--cream) 30%); }
 .a-bar-actions .q-btn { flex: 1; }
 .a-danger { color: #b4472f !important; }

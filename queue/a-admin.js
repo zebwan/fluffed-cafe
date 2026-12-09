@@ -1160,6 +1160,7 @@
         <div class="o-txt"><h4>${esc(v.name || 'Item name')}</h4>${v.about ? `<p>${esc(v.about)}</p>` : ''}</div>
         <span class="o-price">${FO.rm(sen)}</span>
         <div class="o-qty"><button class="o-add" type="button" tabindex="-1">add</button></div></article>`;
+      $$('.o-pic img', p).forEach(FO.frame);   // the same framing customers see
     }
     preview();
     c.addEventListener('input', preview);
