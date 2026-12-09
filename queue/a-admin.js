@@ -1561,4 +1561,11 @@
     });
   }
   boot();
+
+  // installable as the Fluffle HQ app: a copy of HQ's own files for when the signal drops
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    addEventListener('load', () => {
+      navigator.serviceWorker.register('admin-sw.js', { scope: 'admin' }).catch(e => console.warn('offline copy not set up', e));
+    });
+  }
 })();
