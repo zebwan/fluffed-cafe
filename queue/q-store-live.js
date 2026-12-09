@@ -17,7 +17,8 @@
   const SESSION = 'fq-staff';
   const KNOWN = ['no-branch', 'paused', 'closed', 'already', 'bad-input', 'busy', 'gone', 'auth', 'pin', 'locked', 'bad-action',
     'empty', 'menu-changed', 'sold-out', 'bad-time', 'not-ready', // these four come from the orders functions
-    'no-stations', 'too-many', 'not-found'];                        // and these from the printer ones
+    'no-stations', 'too-many', 'not-found',                         // these from the printer ones
+    'weak', 'taken', 'invite', 'owner-only', 'last-owner'];          // and these from the dashboard
   const listeners = new Set();
 
   /* ---------- calls ---------- */
@@ -31,7 +32,7 @@
       const m = body && body.message;
       const err = new Error(KNOWN.includes(m) ? m : 'server');
       if (err.message === 'server') console.warn('queue:', fn, r.status, body);
-      if (err.message === 'auth') signedOut();
+      if (err.message === 'auth' && !/^fo_admin_/.test(fn)) signedOut();   // the dashboard has its own sign-in
       throw err;
     }
     if (body && body.error) throw new Error(body.error);

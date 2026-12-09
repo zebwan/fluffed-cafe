@@ -394,7 +394,7 @@
       $('#t-cats').innerHTML = cats.map(c => `<button class="s-chip${c === till.cat ? ' is-on' : ''}" type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
       $('#t-tiles').innerHTML = list.filter(m => m.cat === till.cat).map(m => `
         <button class="o-tile${m.soldOut ? ' is-out' : ''}${till.cart[m.id] ? ' is-in' : ''}" type="button" data-id="${esc(m.id)}">
-          <span class="o-tile-pic${m.img ? '' : ' is-blank'}"><img src="${ROOT + esc(m.img || 'img/cloud-sticker.png')}" alt="" loading="lazy"></span>
+          <span class="o-tile-pic${m.img ? '' : ' is-blank'}">${FO.img(m.img)}</span>
           <b>${esc(m.name)}</b>
           <span class="o-tile-price">${m.soldOut ? 'sold out' : FO.rm(m.price)}</span>
           <i class="o-tile-n">${till.cart[m.id] || ''}</i>

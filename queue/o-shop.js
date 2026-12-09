@@ -8,6 +8,10 @@ window.FO = window.FO || {};
   const ROOT = '../'; // site root, seen from /queue/
 
   FO.ready = () => !!S.rpc;
+  // menu pictures: a site path (img/...) or a photo uploaded from the dashboard (https://...)
+  FO.isPhoto = img => /^(https?:|data:|blob:)/.test(img || '');
+  FO.pic = img => !img ? ROOT + 'img/cloud-sticker.png' : FO.isPhoto(img) ? img : ROOT + img;
+  FO.img = img => `<img src="${esc(FO.pic(img))}" alt="" loading="lazy" decoding="async"${FO.isPhoto(img) ? ' class="is-photo"' : ''}>`;
   FO.rm = sen => { const v = (sen || 0) / 100; return 'RM ' + (Number.isInteger(v) ? v : v.toFixed(2)); };
   FO.rm2 = sen => 'RM ' + ((sen || 0) / 100).toFixed(2);
   FO.count = items => (items || []).reduce((a, i) => a + i.qty, 0);
@@ -99,9 +103,9 @@ window.FO = window.FO || {};
     const count = () => Object.values(cart).reduce((a, b) => a + b, 0);
     const total = () => list().reduce((a, m) => a + (cart[m.id] || 0) * m.price, 0);
 
-    const pic = m => m.img
-      ? `<img src="${ROOT + esc(m.img)}" alt="" loading="lazy" decoding="async">`
-      : `<img src="${ROOT}img/cloud-sticker.png" alt="">`;
+    const pic = m => FO.img(m.img);
+    // counted stock: the most this branch can still sell (null = not counted)
+    const most = m => Math.min(20, m.left == null ? 20 : m.left);
     const item = m => `
       <article class="o-item${m.soldOut ? ' is-out' : ''}${cart[m.id] ? ' is-in' : ''}" data-id="${esc(m.id)}">
         <div class="o-pic${m.img ? '' : ' is-blank'}">${pic(m)}</div>
@@ -109,7 +113,7 @@ window.FO = window.FO || {};
           <h4>${esc(m.name)}</h4>
           ${m.about ? `<p>${esc(m.about)}</p>` : ''}
         </div>
-        <span class="o-price">${m.soldOut ? 'sold out today' : FO.rm(m.price)}</span>
+        <span class="o-price">${m.soldOut ? 'sold out today' : FO.rm(m.price)}${!m.soldOut && m.left != null ? `<small class="o-left">only ${m.left} left</small>` : ''}</span>
         <div class="o-qty">
           <button class="o-add" type="button" data-d="1"${m.soldOut ? ' disabled' : ''} aria-label="Add ${esc(m.name)}">add</button>
           <div class="o-step">
@@ -122,9 +126,12 @@ window.FO = window.FO || {};
 
     function draw() {
       const items = list();
-      Object.keys(cart).forEach(id => { const m = items.find(x => x.id === id); if (!m || m.soldOut) delete cart[id]; });
+      Object.keys(cart).forEach(id => {
+        const m = items.find(x => x.id === id);
+        if (!m || m.soldOut) delete cart[id]; else if (cart[id] > most(m)) cart[id] = most(m);
+      });
       save();
-      sig = items.map(m => m.id + m.price + m.soldOut).join();
+      sig = items.map(m => m.id + m.price + m.soldOut + m.img + m.left).join();
       const cats = [...new Set(items.map(m => m.cat))];
       host.innerHTML = `
         <nav class="o-cats" aria-label="Menu sections">
@@ -157,7 +164,7 @@ window.FO = window.FO || {};
     function setQty(id, q) {
       const m = list().find(x => x.id === id);
       if (!m || (m.soldOut && q > 0)) return;
-      q = Math.max(0, Math.min(20, q));
+      q = Math.max(0, Math.min(most(m), q));
       if (q) cart[id] = q; else delete cart[id];
       save();
       const card = host.querySelector(`.o-item[data-id="${CSS.escape(id)}"]`);
@@ -327,7 +334,7 @@ window.FO = window.FO || {};
     draw();
     return {
       // new menu data (sold out, prices): redraw only when something changed
-      update(m) { meta = m; if (m.items.map(x => x.id + x.price + x.soldOut).join() !== sig) draw(); },
+      update(m) { meta = m; if (m.items.map(x => x.id + x.price + x.soldOut + x.img + x.left).join() !== sig) draw(); },
       count
     };
   };

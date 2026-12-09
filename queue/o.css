@@ -431,3 +431,8 @@ body:not([data-view="queue"]) .s-qonly { display: none; }
 @media (prefers-reduced-motion: reduce) { .o-pbtn i, .o-pdot { animation: none !important; } }
 .o-phow[open] ol { animation: o-rise .4s var(--spring); }
 @keyframes o-rise { from { opacity: 0; transform: translateY(-8px); } }
+
+/* photos uploaded from the dashboard fill their frame (the café's cut-outs keep floating) */
+.o-pic img.is-photo, .o-line-pic img.is-photo, .o-tile-pic img.is-photo { width: 100%; height: 100%; object-fit: cover; }
+.o-item.is-in .o-pic img.is-photo { transform: scale(1.06); }
+.o-left { display: block; margin-top: 4px; font: 600 13px/1 var(--body); letter-spacing: 0; color: #b4472f; }
