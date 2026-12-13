@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Order a cake · Fluffed</title>
+<meta name="description" content="Order Fluffed cakes online. Choose a branch and a day, pick your cakes, pay online and collect.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#79b6e1">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="v2.css?v=1">
+</head>
+<body>
+<header class="v-top">
+  <div class="v-wrap">
+    <a class="v-logo" href="./" aria-label="Fluffed shop home">fluffed</a>
+    <button class="v-plan-pill" type="button" aria-label="When and where"></button>
+    <button class="v-cart-btn" type="button"></button>
+  </div>
+</header>
+
+<main>
+  <section class="v-wrap v-hero">
+    <h1 class="v-h">order a cake</h1>
+    <p>Choose when and where, pick your cakes and pay online. We'll have them boxed and ready for you.</p>
+    <div class="v-plan" id="plan">
+      <div class="v-plan-sum">
+        <div class="v-seg" data-seg>
+          <button type="button" data-method="pickup" aria-pressed="true"><b>pickup</b><small>Collect at a branch</small></button>
+          <button type="button" data-method="delivery" aria-pressed="false"><b>delivery</b><small>We send it to you</small></button>
+        </div>
+        <button type="button" class="v-field" data-open="where"><span data-where-l>Pickup at</span><b data-where>Choose a branch</b></button>
+        <button type="button" class="v-field" data-open="when"><span>When</span><b data-when>Choose a day and time</b></button>
+      </div>
+      <div class="v-fold is-shut" data-fold></div>
+    </div>
+  </section>
+
+  <nav class="v-cats" aria-label="Cake types">
+    <div class="v-wrap"><div class="v-cats-row" id="cats"><span class="v-cat-ink" aria-hidden="true"></span></div></div>
+  </nav>
+
+  <div class="v-wrap" id="menu"></div>
+
+  <section class="v-how">
+    <div class="v-wrap">
+      <h2 class="v-h">how ordering works</h2>
+      <div class="v-steps">
+        <div class="v-step"><small>Step 1</small><b>choose when and where</b><p>Pick up at any of our five branches, or have it delivered. Whole cakes need two days' notice.</p></div>
+        <div class="v-step"><small>Step 2</small><b>pick your cakes</b><p>A slice, a 7.5" or a 10" whole cake. Add candles, a knife or a short message on the cake.</p></div>
+        <div class="v-step"><small>Step 3</small><b>pay and collect</b><p>Pay online when you check out. We'll WhatsApp you when your cake is ready.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="v-foot">
+    <div class="v-wrap">
+      <h2 class="v-h">our branches</h2>
+      <div class="v-locs" id="locs"></div>
+      <div class="v-foot-row">
+        <a class="v-btn is-ghost" id="wa" href="#" target="_blank" rel="noopener">questions? whatsapp us</a>
+        <p class="v-fine">New shop preview. Payments are in test mode, so no money moves. <a href="../">Visit the café site</a></p>
+      </div>
+    </div>
+  </footer>
+</main>
+
+<script src="v2-data.js?v=1"></script>
+<script src="v2-core.js?v=1"></script>
+<script src="v2-shop.js?v=1"></script>
+</body>
+</html>

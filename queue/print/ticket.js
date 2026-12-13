@@ -144,6 +144,55 @@ export function testTree(p, logo) {
     div({ fontWeight: 500, fontSize: 24 }, `printed ${clock(now)}, ${dayName(now)}`));
 }
 
+// ---------- cake ticket (shop v2): one ticket per cake line of a website order ----------
+// c: { no, part, parts, branch, method, dateLabel, slot, cake, sizeName, qty, extras, msg,
+//      name, phone, collector, collectorPhone, address, note, at, test, reprint }
+export function cakeModel(c) {
+  return {
+    no: clean(c.no, 12), part: +c.part || 1, parts: +c.parts || 1,
+    branch: clean(c.branch, 40), delivery: c.method === 'delivery',
+    day: clean(c.dateLabel, 40), slot: clean(c.slot, 30),
+    cake: clean(c.cake, 60), size: clean(c.sizeName, 30), qty: Math.max(1, +c.qty || 1),
+    extras: c.extras && c.extras !== 'none' ? clean(c.extrasName || c.extras, 30) : '',
+    msg: clean(c.msg, 40), name: clean(c.name, 40), phone: clean(c.phone, 20),
+    collector: clean(c.collector, 40), collectorPhone: clean(c.collectorPhone, 20),
+    address: clean(c.address, 200), note: clean(c.note, 300),
+    sent: c.at || Date.now(), printed: c.now || Date.now(), test: !!c.test, reprint: !!c.reprint
+  };
+}
+export function cakeTree(t, logo) {
+  const box = (label, text, heavy) => div({ flexDirection: 'column', border: (heavy ? 6 : 4) + 'px solid #000', borderRadius: 14,
+    padding: '10px 18px 14px', marginTop: 12 },
+    div({ fontWeight: 800, fontSize: 24, marginBottom: 2 }, label),
+    div({ fontWeight: 700, fontSize: heavy ? 40 : 32, lineHeight: 1.2 }, text));
+  return div({ flexDirection: 'column', width: WIDTH, background: '#fff', color: '#000', fontFamily: 'Inter', padding: '4px 8px 40px' },
+    head({ branch: t.branch, sent: t.sent }, logo),
+    bar('cake ticket', t.parts > 1 ? `${t.part} of ${t.parts}` : ''),
+    t.test ? div({ marginTop: 12, border: '4px dashed #000', borderRadius: 12, padding: '8px 16px 12px', justifyContent: 'center',
+      fontWeight: 800, fontSize: 30 }, "test order · don't bake it") : null,
+    div({ alignItems: 'center', justifyContent: 'space-between', margin: '10px 0 0' },
+      div({ fontFamily: 'Bagel', fontSize: t.no.length > 4 ? 140 : 170, lineHeight: 1, letterSpacing: -2 }, '#' + t.no),
+      t.reprint ? div({ border: '4px solid #000', borderRadius: 10, padding: '4px 14px 8px', fontWeight: 800, fontSize: 30 }, 'reprint') : null),
+    div({ flexDirection: 'column', marginTop: 8 },
+      div({ fontWeight: 800, fontSize: 34 }, (t.delivery ? 'delivery · ' : 'pickup · ') + t.day),
+      div({ fontFamily: 'Bagel', fontSize: 64, lineHeight: 1.05, marginTop: 4 }, t.slot)),
+    rule(),
+    div({ alignItems: 'flex-start' },
+      div({ width: 100, flexShrink: 0, fontWeight: 800, fontSize: 52, lineHeight: 1.05 }, t.qty + '×'),
+      div({ flexDirection: 'column', flex: 1 },
+        div({ fontWeight: 800, fontSize: 46, lineHeight: 1.1 }, t.cake),
+        div({ fontWeight: 700, fontSize: 36, marginTop: 6 }, t.size))),
+    t.msg ? box('write on the cake', '“' + t.msg + '”', true) : null,
+    t.extras ? box('add', t.extras) : null,
+    rule(),
+    div({ flexDirection: 'column', fontSize: 30, lineHeight: 1.3 },
+      div({ fontWeight: 800 }, t.name + (t.phone ? '  ' + t.phone : '')),
+      t.collector ? div({ fontWeight: 700, marginTop: 4 }, 'collected by ' + t.collector + (t.collectorPhone ? '  ' + t.collectorPhone : '')) : null,
+      t.delivery && t.address ? div({ fontWeight: 700, marginTop: 6 }, 'send to: ' + t.address) : null),
+    t.note ? box('order note', t.note) : null,
+    div({ fontWeight: 500, fontSize: 24, marginTop: 18 }, `order ${t.no} · ordered ${dayName(t.sent)}, ${clock(t.sent)} · printed ${dayName(t.printed)}, ${clock(t.printed)}`));
+}
+
 // ---------- fonts and the logo, fetched once ----------
 // base: where this folder is served from (the server passes the live site's address)
 let assetsP = null;
@@ -187,10 +236,11 @@ async function extraFont(code, text) {
 }
 
 // ---------- draw: layout -> SVG -> pixels -> black/white PNG ----------
-// lib: { satori, Resvg, base? }. what: { order, station, reprint } or { test: {name, stations, branchName} }
+// lib: { satori, Resvg, base? }. what: { order, station, reprint } or { test: {name, stations, branchName} } or { cake: one cake line (cakeModel) }
 export async function render(what, lib) {
   const a = await loadAssets(lib.base);
   const el = what.test ? testTree(what.test, a.logo)
+    : what.cake ? cakeTree(cakeModel(what.cake), a.logo)
     : tree(model(what.order, what.station, { reprint: what.reprint, branchName: what.branchName }), a.logo);
   const svg = await lib.satori(el, { width: WIDTH, fonts: a.fonts, loadAdditionalAsset: extraFont });
   const rv = new lib.Resvg(svg, { background: '#ffffff', fitTo: { mode: 'original' } });
