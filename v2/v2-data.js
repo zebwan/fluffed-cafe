@@ -6,7 +6,7 @@ window.V2 = {
   "whatsappShow": "012 730 1310",
   "tz": "Asia/Kuala_Lumpur"
  },
- "endpoint": "",
+ "endpoint": "https://script.google.com/macros/s/AKfycbxvbSSPXP_NK_GutGaGk6ALdIPg4QY-YV8seW4mcCSkM1y58kb18CfV4iU0pkq07zVI/exec",
  "cats": [
   {
    "id": "cloudcakes",
