@@ -40,11 +40,12 @@
               <div class="v-part-h"><i>3</i><b>make it yours</b><span>Optional</span></div>
               <span class="v-label" style="margin-top:0">candles and knife</span>
               <div class="v-chips">${D.extras.map(x => `<button type="button" class="v-chip" data-extra="${x.id}" aria-pressed="false">${esc(x.name)}</button>`).join('')}</div>
-              <div class="v-fold is-shut" data-msg-fold><div>
-                <label class="v-label" for="v-msg">message on the cake</label>
+              <div data-msg-box>
+                <label class="v-label" for="v-msg">message on the cake <small class="v-fine">(optional)</small></label>
                 <input class="v-input" id="v-msg" maxlength="${D.messageMax}" placeholder="Happy birthday, Aina!" autocomplete="off">
-                <div class="v-count"><span>Up to ${D.messageMax} letters, written in chocolate.</span><span data-count>0/${D.messageMax}</span></div>
-              </div></div>
+                <div class="v-count"><span data-msg-hint>Up to ${D.messageMax} letters, written in chocolate.</span><span data-count>0/${D.messageMax}</span></div>
+              </div>
+              <p class="v-msg-more">Anything else, like allergies? There's a comment box at checkout.</p>
               <span class="v-label">how many</span>
               <div class="v-qty"><button type="button" data-q="-1" aria-label="One less">−</button><output data-qty>1</output><button type="button" data-q="1" aria-label="One more">+</button></div>
             </section>
@@ -114,8 +115,13 @@
       $$('[data-size]', s).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.size === st.size)));
       $$('[data-extra]', s).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.extra === st.extras)));
       const i1 = q('[data-part="size"] .v-part-h i'); i1.classList.toggle('is-ok', !!st.size); i1.textContent = st.size ? '✓' : '1';
-      const whole = st.size && st.size !== 'slice';
-      V.fold(q('[data-msg-fold]'), !!whole, !s.classList.contains('is-on'));
+      // the message box is always there; a slice has no room to write on, so it rests until a whole size is picked
+      const slice = st.size === 'slice', box = q('[data-msg-box]'), hint = q('[data-msg-hint]');
+      if (box.classList.contains('is-off') !== slice) {
+        box.classList.toggle('is-off', slice); q('#v-msg').disabled = slice;
+        hint.textContent = slice ? 'Messages go on whole cakes. Pick 7.5" or 10" to add one.' : `Up to ${D.messageMax} letters, written in chocolate.`;
+        if (s.classList.contains('is-on')) V.pop(hint);
+      }
       q('[data-qty]').textContent = st.qty;
       q('[data-count]').textContent = st.msg.length + '/' + D.messageMax;
       const price = st.size ? c.price[st.size] * st.qty : Math.min(c.price.slice, c.price.w75, c.price.w10);

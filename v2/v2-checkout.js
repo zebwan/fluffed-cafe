@@ -75,7 +75,7 @@
         </section>
 
         <section class="v-box" data-part="note">
-          <div class="v-part-h"><i>4</i><b>anything else?</b><span>Optional</span></div>
+          <div class="v-part-h"><i>4</i><b>comments</b><span>Optional</span></div>
           <textarea class="v-input" id="f-note" maxlength="400" placeholder="Allergies, a surprise, or anything we should know"></textarea>
         </section>
 
