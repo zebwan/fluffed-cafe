@@ -156,7 +156,7 @@ export function cakeModel(c) {
     extras: c.extras && c.extras !== 'none' ? clean(c.extrasName || c.extras, 30) : '',
     msg: clean(c.msg, 40), name: clean(c.name, 40), phone: clean(c.phone, 20),
     collector: clean(c.collector, 40), collectorPhone: clean(c.collectorPhone, 20),
-    address: clean(c.address, 200), note: clean(c.note, 300),
+    address: clean(c.address, 200), note: clean(c.note, 300), cakeNote: clean(c.cakeNote, 200),
     sent: c.at || Date.now(), printed: c.now || Date.now(), test: !!c.test, reprint: !!c.reprint
   };
 }
@@ -184,12 +184,13 @@ export function cakeTree(t, logo) {
         div({ fontWeight: 700, fontSize: 36, marginTop: 6 }, t.size))),
     t.msg ? box('write on the cake', '“' + t.msg + '”', true) : null,
     t.extras ? box('add', t.extras) : null,
+    t.cakeNote ? box('comment', t.cakeNote) : null,
     rule(),
     div({ flexDirection: 'column', fontSize: 30, lineHeight: 1.3 },
       div({ fontWeight: 800 }, t.name + (t.phone ? '  ' + t.phone : '')),
       t.collector ? div({ fontWeight: 700, marginTop: 4 }, 'collected by ' + t.collector + (t.collectorPhone ? '  ' + t.collectorPhone : '')) : null,
       t.delivery && t.address ? div({ fontWeight: 700, marginTop: 6 }, 'send to: ' + t.address) : null),
-    t.note ? box('order note', t.note) : null,
+    t.note ? box('order comment', t.note) : null,
     div({ fontWeight: 500, fontSize: 24, marginTop: 18 }, `order ${t.no} · ordered ${dayName(t.sent)}, ${clock(t.sent)} · printed ${dayName(t.printed)}, ${clock(t.printed)}`));
 }
 

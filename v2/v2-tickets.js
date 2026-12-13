@@ -40,14 +40,14 @@ function lib() {
 // ---------- where tickets come from ----------
 function fromOrder(o) {
   return o.items.map((i, k) => ({ no: String(o.no), part: k + 1, parts: o.items.length, branch: o.branch, method: o.method, date: o.date, dateLabel: o.dateLabel,
-    slot: o.slot, cake: i.cake, sizeName: i.sizeName, qty: i.qty, extras: i.extras, extrasName: i.extrasName, msg: i.msg, name: o.name, phone: o.phone,
+    slot: o.slot, cake: i.cake, sizeName: i.sizeName, qty: i.qty, extras: i.extras, extrasName: i.extrasName, msg: i.msg, cakeNote: i.note || '', name: o.name, phone: o.phone,
     collector: o.collector, collectorPhone: o.collectorPhone, address: o.address, note: o.note, at: o.at, test: o.payMode === 'test' }));
 }
 function samples() {
   const b = V.branch(st.branch), lab = V.dayLong(st.date);
   return [
     { no: '2041', part: 1, parts: 2, method: 'pickup', cake: 'Strawberry Shortcake', sizeName: '7.5" whole cake', qty: 1, extras: 'both', extrasName: 'Candles and knife',
-      msg: 'Happy 30th, Mei Ling!', name: 'Tan Mei Ling', phone: '012-345 6789', slot: '3 to 5 pm', note: '' },
+      msg: 'Happy 30th, Mei Ling!', cakeNote: 'One of the guests has a nut allergy.', name: 'Tan Mei Ling', phone: '012-345 6789', slot: '3 to 5 pm', note: '' },
     { no: '2041', part: 2, parts: 2, method: 'pickup', cake: 'Onde-onde Cloudcake', sizeName: 'Slice', qty: 4, extras: 'none', msg: '', name: 'Tan Mei Ling', phone: '012-345 6789', slot: '3 to 5 pm', note: '' },
     { no: '2042', part: 1, parts: 1, method: 'delivery', cake: 'Dubai Chocolate Cake', sizeName: '10" whole cake', qty: 1, extras: 'candles', extrasName: 'Candles',
       msg: 'Selamat hari jadi Ayah', name: 'Nur Aina', phone: '011-2345 6789', collector: 'Encik Razak', collectorPhone: '013-987 6543',

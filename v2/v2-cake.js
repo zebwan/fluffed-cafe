@@ -9,7 +9,7 @@
   function openCake(slug, line, pre) {
     const c = V.cake(slug); if (!c) return;
     const editing = !!line;
-    const st = { size: line ? line.size : (pre && c.price[pre] != null ? pre : ''), extras: line ? line.extras : 'none', msg: line ? line.msg || '' : '', qty: line ? line.qty : 1 };
+    const st = { size: line ? line.size : (pre && c.price[pre] != null ? pre : ''), extras: line ? line.extras : 'none', msg: line ? line.msg || '' : '', note: line ? line.note || '' : '', qty: line ? line.qty : 1 };
     const pics = c.photos.map(p => ({ src: V.ROOT + p, cut: false })).concat(c.cut ? [{ src: V.ROOT + c.cut, cut: true }] : []);
     const s = V.sheet('v-cake', `<div class="v-sheet-scroll">
       <div class="v-sheet-top"><span class="v-fine">${esc(D.cats.find(x => x.id === c.cat).name)}</span><button class="v-x" type="button" data-close aria-label="Close">${V.icon.x}</button></div>
@@ -45,7 +45,8 @@
                 <input class="v-input" id="v-msg" maxlength="${D.messageMax}" placeholder="Happy birthday, Aina!" autocomplete="off">
                 <div class="v-count"><span data-msg-hint>Up to ${D.messageMax} letters, written in chocolate.</span><span data-count>0/${D.messageMax}</span></div>
               </div>
-              <p class="v-msg-more">Anything else, like allergies? There's a comment box at checkout.</p>
+              <label class="v-label" for="v-note">comment <small class="v-fine">(optional)</small></label>
+              <textarea class="v-input v-note-in" id="v-note" maxlength="200" rows="2" placeholder="Anything about this cake we should know, like allergies"></textarea>
               <span class="v-label">how many</span>
               <div class="v-qty"><button type="button" data-q="-1" aria-label="One less">−</button><output data-qty>1</output><button type="button" data-q="1" aria-label="One more">+</button></div>
             </section>
@@ -105,6 +106,9 @@
     const msg = q('#v-msg');
     msg.value = st.msg;
     msg.addEventListener('input', () => { st.msg = msg.value.slice(0, D.messageMax); q('[data-count]').textContent = st.msg.length + '/' + D.messageMax; });
+    const note = q('#v-note');
+    note.value = st.note;
+    note.addEventListener('input', () => { st.note = note.value.slice(0, 200); });
 
     function problem() {
       if (c.away) return c.away + '.';
@@ -148,7 +152,7 @@
         if (part === 'plan' && !q('[data-plan-fold]')._open) openPlanFold(true);
         return;
       }
-      const l = { slug: c.slug, size: st.size, extras: st.extras, msg: st.size === 'slice' ? '' : st.msg.trim(), qty: st.qty };
+      const l = { slug: c.slug, size: st.size, extras: st.extras, msg: st.size === 'slice' ? '' : st.msg.trim(), note: st.note.trim(), qty: st.qty };
       if (editing) V.putLine(line.id, l); else V.addLine(l);
       const btn = q('[data-add]');
       btn.classList.add('is-done'); btn.textContent = editing ? 'updated' : 'added';

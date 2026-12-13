@@ -222,7 +222,7 @@
     const items = V.cart.map(l => {
       const c = V.cake(l.slug);
       return { slug: c.slug, cake: c.name, size: l.size, sizeName: V.size(l.size).name, qty: l.qty, unit: c.price[l.size], total: V.linePrice(l),
-        extras: l.extras || 'none', extrasName: V.extraName(l.extras), msg: l.msg || '' };
+        extras: l.extras || 'none', extrasName: V.extraName(l.extras), msg: l.msg || '', note: l.note || '' };
     });
     const sub = V.cartTotal(), del = p.method === 'delivery', fee = del ? D.delivery.fee : 0;
     const phone = n => { const d = String(n || '').replace(/\D/g, '').replace(/^60/, '').replace(/^0/, ''); return '0' + d; };
@@ -286,7 +286,7 @@
         <div class="v-box"><b>we whatsapp you</b><p>${o.method === 'delivery' ? 'We send you the delivery fee to confirm, then a message when it is on the way.' : 'A message to ' + esc(show(o.phone)) + ' when your cake is ready.'}</p></div>
         <div class="v-box"><b>${o.method === 'delivery' ? 'it arrives' : 'you collect'}</b><p>${o.method === 'delivery' ? esc(o.address) : esc(who) + '. ' + esc((V.branch(o.branchId) || {}).address || '')}</p></div>
       </div>
-      <div class="v-box"><div class="v-sum-items" style="margin:0">${o.items.map(i => `<div class="v-sum-item">${V.linePic({ slug: i.slug, size: i.size }).replace('</div>', `<i>${i.qty}</i></div>`)}<div><b>${esc(i.cake)}</b><span>${esc([i.sizeName, i.extras !== 'none' ? i.extrasName : '', i.msg ? 'On the cake: "' + i.msg + '"' : ''].filter(Boolean).join(' · '))}</span></div><em>${V.rm(i.total)}</em></div>`).join('')}</div></div>
+      <div class="v-box"><div class="v-sum-items" style="margin:0">${o.items.map(i => `<div class="v-sum-item">${V.linePic({ slug: i.slug, size: i.size }).replace('</div>', `<i>${i.qty}</i></div>`)}<div><b>${esc(i.cake)}</b><span>${esc([i.sizeName, i.extras !== 'none' ? i.extrasName : '', i.msg ? 'On the cake: "' + i.msg + '"' : '', i.note ? 'Comment: ' + i.note : ''].filter(Boolean).join(' · '))}</span></div><em>${V.rm(i.total)}</em></div>`).join('')}</div></div>
       <div class="v-done-acts"><a class="v-btn" href="${wa}" target="_blank" rel="noopener">message us on whatsapp</a><a class="v-btn is-ghost" href="./">back to the shop</a></div>
       ${D.endpoint ? '' : '<p class="v-fine">Preview: this order stays in this browser. It goes to the Google Sheet once the v2 Sheet is connected.</p>'}
     </div>`;

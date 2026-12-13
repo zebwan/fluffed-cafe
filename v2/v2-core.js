@@ -126,7 +126,7 @@
   V.cartCount = () => V.cart.reduce((a, l) => a + l.qty, 0);
   V.cartTotal = () => V.cart.reduce((a, l) => a + V.linePrice(l), 0);
   V.addLine = l => {
-    const same = V.cart.find(x => x.slug === l.slug && x.size === l.size && x.extras === l.extras && (x.msg || '') === (l.msg || ''));
+    const same = V.cart.find(x => x.slug === l.slug && x.size === l.size && x.extras === l.extras && (x.msg || '') === (l.msg || '') && (x.note || '') === (l.note || ''));
     if (same) same.qty = Math.min(20, same.qty + l.qty); else V.cart.push(Object.assign({ id: Math.random().toString(36).slice(2, 9) }, l));
     saveCart();
   };
@@ -138,6 +138,7 @@
     const bits = [V.size(l.size).name];
     if (l.extras && l.extras !== 'none') bits.push(V.extraName(l.extras));
     if (l.msg) bits.push(`On the cake: "${l.msg}"`);
+    if (l.note) bits.push(`Comment: ${l.note}`);
     return bits;
   };
 
