@@ -221,6 +221,7 @@
   V.sheet = (cls, html) => {
     const s = document.createElement('div');
     s.className = 'v-sheet ' + (cls || '');
+    s.setAttribute('data-lenis-prevent', '');
     s.innerHTML = `<div class="v-sheet-card" role="dialog" aria-modal="true"><span class="v-grab" aria-hidden="true"></span>${html}</div>`;
     document.body.appendChild(s);
     s.addEventListener('click', e => { if (e.target === s) V.closeSheet(s); });
@@ -229,6 +230,7 @@
   };
   V.openSheet = s => {
     open.push(s); document.documentElement.classList.add('v-lock');
+    if (window.FL_LENIS) window.FL_LENIS.stop();
     void s.offsetWidth; s.classList.add('is-on');
     s._back = document.activeElement;
     setTimeout(() => { const f = $('[data-focus]', s) || $('.v-x', s); if (f) f.focus({ preventScroll: true }); }, 60);
@@ -237,7 +239,7 @@
     s = s || open[open.length - 1]; if (!s || !s.classList.contains('is-on')) return;
     open.splice(open.indexOf(s), 1);
     s.classList.remove('is-on');
-    if (!open.length) document.documentElement.classList.remove('v-lock');
+    if (!open.length) { document.documentElement.classList.remove('v-lock'); if (window.FL_LENIS) window.FL_LENIS.start(); }
     if (s._onclose) s._onclose();
     if (s._back && s._back.focus) s._back.focus({ preventScroll: true });
     if (!keep) setTimeout(() => s.remove(), 420);
@@ -361,57 +363,70 @@
     addEventListener('scroll', stuck, { passive: true }); stuck();
   };
 
+  // ---------- cart lines (the cart drawer and the order panel on the landing page) ----------
+  V.HOME = './';   // the landing page (v2/index.html), from every v2 page
+  V.linesHtml = () => `<div class="v-lines">${V.cart.map(l => {
+    const c = V.cake(l.slug);
+    return `<div class="v-line" data-id="${l.id}"><div class="v-line-in">${V.linePic(l)}<div>
+      <h4>${esc(c.name)}</h4><p>${V.lineBits(l).map(esc).join(' · ')}</p>
+      <div class="v-line-f"><div class="v-qty is-small"><button type="button" data-q="-1" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-q="1" aria-label="One more">+</button></div><b>${V.rm(V.linePrice(l))}</b></div>
+      <div class="v-line-acts">${V.editLine ? '<button type="button" class="v-link" data-edit>edit</button>' : ''}<button type="button" class="v-link" data-rm>remove</button></div>
+    </div></div></div>`;
+  }).join('')}</div>`;
+  // qty steps change the line in place (host._quiet tells the host's own v:cart repaint to skip it);
+  // a removed line folds away before the list repaints
+  V.bindLines = (host, opts) => {
+    opts = opts || {};
+    host.addEventListener('click', e => {
+      const line = e.target.closest('.v-line'); const id = line && line.dataset.id;
+      if (!line || !host.contains(line)) return;
+      const q = e.target.closest('[data-q]');
+      if (q) {
+        const l = V.cart.find(x => x.id === id), nq = l.qty + (+q.dataset.q);
+        if (nq <= 0) return removeLine(line, id);
+        host._quiet = true; V.qtyLine(id, nq); host._quiet = false;
+        $('output', line).textContent = nq; V.pop($('output', line));
+        $('.v-line-f b', line).textContent = V.rm(V.linePrice(V.cart.find(x => x.id === id)));
+        if (opts.onQty) opts.onQty();
+        return;
+      }
+      if (e.target.closest('[data-rm]')) return removeLine(line, id);
+      if (e.target.closest('[data-edit]')) { if (opts.onEdit) opts.onEdit(); V.editLine(id); }
+    });
+    function removeLine(el, id) {
+      el.style.height = el.getBoundingClientRect().height + 'px'; void el.offsetHeight;
+      el.classList.add('is-going'); el.style.height = '0px'; el.style.opacity = '0';
+      setTimeout(() => { V.qtyLine(id, 0); }, reduced() ? 0 : 380);
+    }
+  };
+
   // ---------- the cart ----------
   V.openCart = () => {
     const s = V.sheet('v-cart is-side', `<div class="v-sheet-scroll"><div class="v-sheet-top"><h2 class="v-h">your cart</h2><button class="v-x" type="button" data-close aria-label="Close">${V.icon.x}</button></div><div data-body></div></div><div class="v-sheet-bar" data-bar></div>`);
     const body = $('[data-body]', s), bar = $('[data-bar]', s);
+    const paintBar = () => {
+      bar.innerHTML = `<div class="v-bar-sum"><b>${V.rm(V.cartTotal())}</b><span>${V.cartCount()} ${V.cartCount() === 1 ? 'cake' : 'cakes'}${V.plan.method === 'delivery' ? ' · plus delivery' : ''}</span></div>
+        <a class="v-btn" href="checkout.html" data-go>checkout</a>`;
+    };
     const paint = () => {
       if (!V.cart.length) {
         body.innerHTML = `<div class="v-empty"><img src="${V.ROOT}img/cloud-sticker.png" alt=""><h3 class="v-h">nothing here yet</h3><p class="v-fine">Pick a cake and it will wait for you here.</p></div>`;
-        bar.innerHTML = `<button type="button" class="v-btn is-wide" data-close>see the cakes</button>`;
+        bar.innerHTML = `<a class="v-btn is-wide" href="${V.HOME}#gridmenu" data-close>see the cakes</a>`;
         return;
       }
-      body.innerHTML = `<div class="v-lines">${V.cart.map(l => {
-        const c = V.cake(l.slug);
-        return `<div class="v-line" data-id="${l.id}"><div class="v-line-in">${V.linePic(l)}<div>
-          <h4>${esc(c.name)}</h4><p>${V.lineBits(l).map(esc).join(' · ')}</p>
-          <div class="v-line-f"><div class="v-qty is-small"><button type="button" data-q="-1" aria-label="One less">−</button><output>${l.qty}</output><button type="button" data-q="1" aria-label="One more">+</button></div><b>${V.rm(V.linePrice(l))}</b></div>
-          <div class="v-line-acts">${V.editLine ? '<button type="button" class="v-link" data-edit>edit</button>' : ''}<button type="button" class="v-link" data-rm>remove</button></div>
-        </div></div></div>`;
-      }).join('')}</div><div class="v-cart-when" data-when></div>`;
+      body.innerHTML = V.linesHtml() + `<div class="v-cart-when" data-when></div>`;
       V.frameAll(body);
       paintWhen();
-      bar.innerHTML = `<div class="v-bar-sum"><b>${V.rm(V.cartTotal())}</b><span>${V.cartCount()} ${V.cartCount() === 1 ? 'cake' : 'cakes'}${V.plan.method === 'delivery' ? ' · plus delivery' : ''}</span></div>
-        <a class="v-btn" href="checkout.html" data-go>checkout</a>`;
+      paintBar();
     };
     const paintWhen = () => {
       const w = $('[data-when]', body); if (!w) return;
       const l = V.planLine(), issue = V.planIssue(V.notice());
       w.innerHTML = `<b>${esc(l.where)}</b>${l.when ? esc(l.when) : ''}${issue ? `<p class="v-note" style="margin-top:10px">${esc(issue)}</p>` : ''}<button type="button" class="v-link" data-plan>change</button>`;
     };
-    body.addEventListener('click', e => {
-      const line = e.target.closest('.v-line'); const id = line && line.dataset.id;
-      if (e.target.closest('[data-plan]')) { V.openPlan(); return; }
-      if (!line) return;
-      const q = e.target.closest('[data-q]');
-      if (q) {
-        const l = V.cart.find(x => x.id === id), nq = l.qty + (+q.dataset.q);
-        if (nq <= 0) return removeLine(line, id);
-        V.qtyLine(id, nq); V.pop($('output', line));
-        $('output', line).textContent = nq; $('.v-line-f b', line).textContent = V.rm(V.linePrice(V.cart.find(x => x.id === id)));
-        bar.querySelector('.v-bar-sum b').textContent = V.rm(V.cartTotal());
-        return;
-      }
-      if (e.target.closest('[data-rm]')) return removeLine(line, id);
-      if (e.target.closest('[data-edit]')) { V.closeSheet(s); V.editLine(id); }
-    });
-    // a removed line folds away before the list repaints
-    function removeLine(el, id) {
-      el.style.height = el.getBoundingClientRect().height + 'px'; void el.offsetHeight;
-      el.classList.add('is-going'); el.style.height = '0px'; el.style.opacity = '0';
-      setTimeout(() => { V.qtyLine(id, 0); }, reduced() ? 0 : 380);
-    }
-    const h = () => paint(), hw = () => paintWhen();
+    body.addEventListener('click', e => { if (e.target.closest('[data-plan]')) V.openPlan(); });
+    V.bindLines(body, { onQty: paintBar, onEdit: () => V.closeSheet(s) });
+    const h = () => { if (!body._quiet) paint(); }, hw = () => { paintWhen(); if (V.cart.length) paintBar(); };
     document.addEventListener('v:cart', h); document.addEventListener('v:plan', hw);
     s._onclose = () => { document.removeEventListener('v:cart', h); document.removeEventListener('v:plan', hw); };
     paint();

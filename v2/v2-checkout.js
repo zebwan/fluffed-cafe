@@ -28,7 +28,7 @@
   page();
 
   function empty() {
-    app.innerHTML = `<div class="v-empty" style="padding-top:80px"><img src="${V.ROOT}img/cloud-sticker.png" alt=""><h1 class="v-h">your cart is empty</h1><p class="v-fine">Pick a cake first, then come back here to pay.</p><a class="v-btn" href="./">see the cakes</a></div>`;
+    app.innerHTML = `<div class="v-empty" style="padding-top:80px"><img src="${V.ROOT}img/cloud-sticker.png" alt=""><h1 class="v-h">your cart is empty</h1><p class="v-fine">Pick a cake first, then come back here to pay.</p><a class="v-btn" href="./#gridmenu">see the cakes</a></div>`;
   }
 
   function page() {

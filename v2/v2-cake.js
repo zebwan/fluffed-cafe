@@ -1,128 +1,15 @@
-/* Fluffed shop v2: the shop page. Plan card, category chips that follow the scroll, the cake
-   grid, and the cake sheet with its three steps (size, when and where, make it yours). */
+/* Fluffed shop v2: the cake sheet (size, when and where, candles/knife and message, how many).
+   Opens from any order button on the page: FV.openCake(slug, size). #cake=<slug> opens it too, and the
+   phone's back button closes it. */
 (function () {
   'use strict';
   const V = window.FV, D = V.D, $ = V.$, $$ = V.$$, esc = V.esc;
-  V.header();
-
-  // ---------- plan card ----------
-  const plan = $('#plan'), fold = $('[data-fold]', plan);
-  let edOpen = '';
-  function paintPlan() {
-    const p = V.plan, l = V.planLine();
-    const seg = $('[data-seg]', plan);
-    seg.classList.toggle('is-2', p.method === 'delivery');
-    $$('[data-method]', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.method === p.method)));
-    if (!D.delivery.on) seg.hidden = true;
-    const b = V.branch(p.branch);
-    $('[data-where-l]', plan).textContent = p.method === 'delivery' ? 'Send from' : 'Pickup at';
-    const w = $('[data-where]', plan), wh = $('[data-when]', plan);
-    w.textContent = b ? b.name : (p.method === 'delivery' ? 'The branch nearest you' : 'Choose a branch');
-    w.classList.toggle('is-empty', !b);
-    wh.textContent = l.when || 'Choose a day and time';
-    wh.classList.toggle('is-empty', !l.when);
-  }
-  plan.addEventListener('click', e => {
-    const m = e.target.closest('[data-method]');
-    if (m && m.closest('.v-plan-sum')) { V.setPlan({ method: m.dataset.method }); return; }
-    const f = e.target.closest('[data-open]');
-    if (f) toggleEd(edOpen === f.dataset.open ? '' : f.dataset.open);
-  });
-  function toggleEd(which) {
-    edOpen = which;
-    $$('[data-open]', plan).forEach(f => f.classList.toggle('is-open', f.dataset.open === which));
-    if (which && !fold.firstChild) V.planEditor(fold, { done: true, onDone: () => toggleEd('') });
-    V.fold(fold, !!which);
-    if (which) {
-      // bring the part they asked for into view inside the open editor
-      const target = which === 'when' ? $('[data-days]', fold) : $('.v-branches', fold);
-      setTimeout(() => { const r = plan.getBoundingClientRect(); if (r.top < 70 || r.top > innerHeight * .5) plan.scrollIntoView({ behavior: V.reduced() ? 'auto' : 'smooth', block: 'start' }); }, 80);
-      if (target) target.animate([{ background: 'rgba(235,154,194,.35)' }, { background: 'rgba(235,154,194,0)' }], { duration: 1100, easing: 'ease-out' });
-    }
-  }
-  // when the plan is complete, fold the editor away by itself after the time is picked
-  document.addEventListener('v:plan', () => {
-    paintPlan();
-    if (edOpen && !V.planIssue(V.notice())) setTimeout(() => { if (edOpen && !V.planIssue(V.notice())) toggleEd(''); }, 450);
-  });
-  paintPlan();
-
-  // ---------- menu ----------
-  const menu = $('#menu'), cats = $('#cats'), ink = $('.v-cat-ink', cats);
-  const tagOf = c => {
-    if (c.away) return `<span class="v-tag">${esc(c.away)}</span>`;
-    if (c.tags.includes('New')) return '<span class="v-tag is-pink">new</span>';
-    if (c.tags.includes("Fluffed's Thumbs!")) return '<span class="v-tag is-pink">fluffed favourite</span>';
-    return '';
-  };
-  const lowest = c => Math.min(c.price.slice, c.price.w75, c.price.w10);
-  menu.innerHTML = D.cats.map(cat => {
-    const list = D.cakes.filter(c => c.cat === cat.id);
-    if (!list.length) return '';
-    return `<section class="v-sec" id="cat-${cat.id.replace(/\W+/g, '-')}" data-cat="${esc(cat.id)}">
-      <div class="v-sec-h"><h2 class="v-h">${esc(cat.name.toLowerCase())}</h2><span>${list.length} ${list.length === 1 ? 'cake' : 'cakes'}</span></div>
-      <div class="v-grid">${list.map(c => `<button type="button" class="v-card${c.away ? ' is-away' : ''}" data-cake="${c.slug}" aria-label="${esc(c.name)}, from ${V.rm(lowest(c))}">
-        ${tagOf(c)}${V.pic(c)}
-        <div class="v-card-t"><h3>${esc(c.name)}</h3><p>${esc(c.words)}</p></div>
-        <div class="v-card-f"><span class="v-from">from <b>${V.rm(lowest(c))}</b></span><span class="v-plus" aria-hidden="true">${V.icon.plus}</span></div>
-      </button>`).join('')}</div></section>`;
-  }).join('');
-  V.frameAll(menu);
-  cats.insertAdjacentHTML('beforeend', D.cats.filter(cat => D.cakes.some(c => c.cat === cat.id))
-    .map(cat => `<button type="button" class="v-cat" data-to="${esc(cat.id)}">${esc(cat.name)}</button>`).join(''));
-
-  // the navy ink slides to the chip of the section you're reading
-  let current = '';
-  function setCat(id, instant) {
-    if (id === current) return; current = id;
-    const b = $$('.v-cat', cats).find(x => x.dataset.to === id);
-    $$('.v-cat', cats).forEach(x => x.classList.toggle('is-on', x === b));
-    if (!b) { ink.style.width = '0px'; return; }
-    if (instant) ink.style.transition = 'none';
-    ink.style.width = b.offsetWidth + 'px';
-    ink.style.transform = `translateX(${b.offsetLeft}px)`;
-    if (instant) { void ink.offsetWidth; ink.style.transition = ''; }
-    const row = cats, l = b.offsetLeft - 20, r = b.offsetLeft + b.offsetWidth + 20;
-    if (l < row.scrollLeft || r > row.scrollLeft + row.clientWidth) row.scrollTo({ left: l, behavior: V.reduced() ? 'auto' : 'smooth' });
-  }
-  cats.addEventListener('click', e => {
-    const b = e.target.closest('[data-to]'); if (!b) return;
-    const sec = $$('.v-sec', menu).find(s => s.dataset.cat === b.dataset.to);
-    setCat(b.dataset.to);
-    lock = Date.now() + 900;
-    if (sec) sec.scrollIntoView({ behavior: V.reduced() ? 'auto' : 'smooth', block: 'start' });
-  });
-  let lock = 0;
-  function spy() {
-    if (Date.now() < lock) return;
-    const line = innerHeight * 0.35; let id = D.cats[0].id;
-    $$('.v-sec', menu).forEach(s => { if (s.getBoundingClientRect().top < line) id = s.dataset.cat; });
-    setCat(id);
-  }
-  addEventListener('scroll', spy, { passive: true });
-  addEventListener('resize', () => { const c = current; current = ''; setCat(c, true); });
-  requestAnimationFrame(() => setCat(D.cats[0].id, true));
-  document.fonts && document.fonts.ready.then(() => { const c = current; current = ''; setCat(c, true); });
-
-  menu.addEventListener('click', e => {
-    const card = e.target.closest('[data-cake]');
-    if (card) openCake(card.dataset.cake);
-  });
-
-  // ---------- branches + whatsapp ----------
-  const todayIdx = V.weekday(V.now().iso);
-  $('#locs').innerHTML = D.branches.map(b => {
-    const h = b.hours[todayIdx];
-    const t = h ? 'Open today, ' + V.slotLabel(h) : 'Closed today';
-    return `<div class="v-loc"><b>${esc(b.name)}</b>${esc(b.address)}<br>${esc(t)}<br>${esc(b.phone)}</div>`;
-  }).join('');
-  $('#wa').href = 'https://wa.me/' + D.brand.whatsapp + '?text=' + encodeURIComponent('Hi Fluffed! I have a question about ordering a cake.');
 
   // ---------- the cake sheet ----------
-  function openCake(slug, line) {
+  function openCake(slug, line, pre) {
     const c = V.cake(slug); if (!c) return;
     const editing = !!line;
-    const st = { size: line ? line.size : '', extras: line ? line.extras : 'none', msg: line ? line.msg || '' : '', qty: line ? line.qty : 1 };
+    const st = { size: line ? line.size : (pre && c.price[pre] != null ? pre : ''), extras: line ? line.extras : 'none', msg: line ? line.msg || '' : '', qty: line ? line.qty : 1 };
     const pics = c.photos.map(p => ({ src: V.ROOT + p, cut: false })).concat(c.cut ? [{ src: V.ROOT + c.cut, cut: true }] : []);
     const s = V.sheet('v-cake', `<div class="v-sheet-scroll">
       <div class="v-sheet-top"><span class="v-fine">${esc(D.cats.find(x => x.id === c.cat).name)}</span><button class="v-x" type="button" data-close aria-label="Close">${V.icon.x}</button></div>
@@ -293,4 +180,5 @@
   function openFromHash() { const m = location.hash.match(/^#cake=([\w-]+)/); if (m && !current_sheet) openCake(m[1]); }
   openFromHash();
   V.editLine = id => { const l = V.cart.find(x => x.id === id); if (l) openCake(l.slug, l); };
+  V.openCake = (slug, size) => { if (current_sheet) return; openCake(slug, null, size || ''); };
 })();

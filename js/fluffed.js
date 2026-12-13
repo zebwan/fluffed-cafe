@@ -67,6 +67,7 @@
   function initLenis() {
     if (!window.Lenis) return;
     lenis = new window.Lenis({ duration: 1 });
+    window.FL_LENIS = lenis;   // the v2 shop pauses it while a cake sheet or the cart is open
     document.documentElement.classList.add('lenis');
     onFrame(function (dt, now) { lenis.raf(now); });
     lenis.on('scroll', function () { window.dispatchEvent(new CustomEvent('fl-scroll')); });
@@ -628,6 +629,8 @@
 
   // every order CTA (cake cards, "order now", menu rows) goes straight to the form with that cake picked
   function goOrder(slug, sz) {
+    // v2 (online shop): the cake opens in the shop's cake sheet instead
+    if (F.shop) { if (window.FV && window.FV.openCake) window.FV.openCake(slug, sz); return; }
     if (forms().length) {
       pick(slug, sz);
       scrollToHash('#location');
@@ -675,8 +678,10 @@
     $$('[data-framer-name="desktop_closed"], [data-framer-name="mobile_closed"]').forEach(function (m) {
       var chip = document.createElement('a');
       chip.className = 'fl-chip'; chip.href = homeUrl() + '#location';
-      chip.innerHTML = '<span>order</span><b>0</b>';
-      chip.setAttribute('aria-label', 'Your order');
+      chip.innerHTML = '<span>' + (F.shop ? 'cart' : 'order') + '</span><b>0</b>';
+      chip.setAttribute('aria-label', F.shop ? 'Your cart' : 'Your order');
+      // v2: the chip is the shop's cart button
+      if (F.shop) chip.addEventListener('click', function (e) { if (window.FV) { e.preventDefault(); window.FV.openCart(); } });
       // absolutely placed beside the toggle so it never moves the template's layout
       var host = m.parentElement; if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
       host.appendChild(chip);
@@ -685,8 +690,10 @@
   }
   function renderChips() {
     var f = liveForm(), n = f && CAKES[vals(f).cake] && !f.classList.contains('fl-sent') ? 1 : 0;
+    if (F.shop) n = window.FV ? window.FV.cartCount() : 0;
     chips.forEach(function (c) { c.querySelector('b').textContent = n; c.classList.toggle('is-on', n > 0); });
   }
+  if (F.shop) document.addEventListener('v:cart', function () { renderChips(); });
   document.addEventListener('click', function (e) {
     var o = e.target.closest && e.target.closest('[data-order]');
     if (o) { e.preventDefault(); goOrder(o.getAttribute('data-order'), o.getAttribute('data-size') || ''); return; }
