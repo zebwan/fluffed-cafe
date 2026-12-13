@@ -677,7 +677,7 @@
   function initChip() {
     $$('[data-framer-name="desktop_closed"], [data-framer-name="mobile_closed"]').forEach(function (m) {
       var chip = document.createElement('a');
-      chip.className = 'fl-chip'; chip.href = homeUrl() + '#location';
+      chip.className = 'fl-chip'; chip.href = homeUrl() + (F.shop ? '#gridmenu' : '#location');
       chip.innerHTML = '<span>' + (F.shop ? 'cart' : 'order') + '</span><b>0</b>';
       chip.setAttribute('aria-label', F.shop ? 'Your cart' : 'Your order');
       // v2: the chip is the shop's cart button
