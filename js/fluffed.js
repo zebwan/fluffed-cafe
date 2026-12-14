@@ -837,6 +837,32 @@
     renderChips();
   }
 
+  /* ------------------------------------------------------------ swipe-row dots (phone about cards: one dot per card) */
+  function initSwipeDots() {
+    $$('.fl-about-grid').forEach(function (row) {
+      var cards = $$(':scope > .fl-about-card', row); if (cards.length < 2) return;
+      var dots = document.createElement('div'); dots.className = 'fl-dots';
+      var btns = cards.map(function (c, i) {
+        var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'card ' + (i + 1) + ' of ' + cards.length);
+        b.addEventListener('click', function () { row.scrollTo({ left: c.offsetLeft - cards[0].offsetLeft, behavior: 'smooth' }); });
+        dots.appendChild(b); return b;
+      });
+      row.parentNode.insertBefore(dots, row.nextSibling);
+      var on = -1, ticking = false;
+      function sync() {
+        ticking = false;
+        var x = row.scrollLeft, best = 0, d = Infinity;
+        cards.forEach(function (c, i) { var dd = Math.abs(c.offsetLeft - cards[0].offsetLeft - x); if (dd < d) { d = dd; best = i; } });
+        if (x + row.clientWidth >= row.scrollWidth - 2) best = cards.length - 1;  // the last card can never snap to the left edge
+        if (best === on) return; on = best;
+        btns.forEach(function (b, i) { b.classList.toggle('is-on', i === best); });
+      }
+      row.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(sync); } }, { passive: true });
+      window.addEventListener('resize', sync);
+      sync();
+    });
+  }
+
   /* ------------------------------------------------------------ boot */
   function boot() {
     document.documentElement.classList.add('fl-js');
@@ -858,6 +884,7 @@
     initClock();
     initHovers();
     initOrderForm();
+    initSwipeDots();
     if (document.readyState === 'complete') initPhysics(); else window.addEventListener('load', initPhysics);
     requestAnimationFrame(loop);
     // arriving with a #hash (e.g. an order link from another page): wait until the page has its full height,

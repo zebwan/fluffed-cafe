@@ -242,3 +242,48 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
   .fl-rev-card { width: 84vw; }
   .fl-rev-card .framer-jpj1qa .framer-text { --framer-font-size: 22px !important; font-size: 22px !important; line-height: 1.1 !important; }
 }
+
+/* ------------------------------------------------------------ about: a short static grid under the menu (client, 14 Dec)
+   it used to be a 5-screen pinned block before the menu; now six cards, text and photo taking turns */
+.fl-about-static, .fl-about-static .framer-6m0bdv, .fl-about-static .fl-about-grid { height: auto !important; min-height: 0 !important; }
+.fl-about-static { background: transparent !important; }
+.fl-about-static .fl-about-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px !important; width: 100% !important; }
+.fl-about-card { position: relative !important; top: auto !important; width: auto !important; height: 560px !important;
+  padding: 44px !important; overflow: hidden !important; }
+.fl-about-card p { --framer-font-size: 34px !important; font-size: 34px !important; --framer-line-height: 1.2em !important; line-height: 1.2 !important; }
+.fl-about-card.framer-1utf26z { gap: 14px !important; justify-content: flex-start !important; }
+.fl-about-card.framer-9vrl1i { justify-content: flex-start !important; }
+.fl-about-card.framer-1utf26z .framer-25efa6 p { --framer-font-size: 40px !important; font-size: 40px !important; }
+.fl-about-card.framer-zrxlvd .framer-8z1ic4 { height: 100% !important; width: 100% !important; }
+.fl-about-card.framer-zrxlvd .framer-upne7g p { --framer-font-size: 20px !important; font-size: 20px !important; }
+.fl-about-card.framer-zrxlvd .framer-ku02tn p { --framer-font-size: 18px !important; font-size: 18px !important; }
+.fl-about-card .framer-ipps9d, .fl-about-card .framer-8p6itc { width: auto !important; }
+/* the tighter crop puts the photo captions over grey shadow, so each sits on a small cream label (no tint on the photo) */
+.fl-about-card .framer-8p6itc p { --framer-text-color: var(--fl-navy) !important; color: var(--fl-navy) !important; }
+.fl-about-card .framer-25efa6, .fl-about-card .framer-1m5txoy, .fl-about-card .framer-ipps9d, .fl-about-card .framer-8p6itc {
+  width: fit-content !important; max-width: 100%; height: auto !important; padding: 12px 18px 14px !important; border-radius: 12px; background: var(--fl-cream); gap: 2px !important;
+  position: relative !important; z-index: 2 !important; flex: 0 0 auto !important; justify-content: flex-start !important; }
+.fl-about-card .framer-1m5txoy > *, .fl-about-card .framer-ipps9d > * { margin: 0 !important; left: auto !important; }
+/* tablet: two columns, text and photo still taking turns */
+@media (max-width: 1199.98px) {
+  .fl-about-static .fl-about-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-about-card { height: 480px !important; padding: 36px !important; }
+  .fl-about-card.framer-9vrl1i { order: 3; } .fl-about-card.framer-9f1v1o { order: 4; }
+  .fl-about-card.framer-zrxlvd { order: 5; } .fl-about-card.framer-xb3dkk { order: 6; }
+}
+/* phone: one swipe row with dots, so the block stays one card tall */
+.fl-dots { display: none; }
+@media (max-width: 809.98px) {
+  .fl-about-static .fl-about-grid { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+    justify-content: flex-start !important; align-items: stretch !important;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .fl-about-static .fl-about-grid::-webkit-scrollbar { display: none; }
+  .fl-about-card { flex: 0 0 84vw !important; height: 440px !important; padding: 28px !important; scroll-snap-align: start; order: 0 !important; }
+  .fl-about-card p { --framer-font-size: 26px !important; font-size: 26px !important; }
+  .fl-about-card.framer-zrxlvd .framer-upne7g p { --framer-font-size: 17px !important; font-size: 17px !important; }
+  .fl-about-card.framer-zrxlvd .framer-ku02tn p { --framer-font-size: 15px !important; font-size: 15px !important; }
+  .fl-about-static .fl-dots { display: flex; justify-content: center; gap: 8px; width: 100%; padding: 14px 0 4px; }
+}
+.fl-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: var(--fl-navy); opacity: .3; cursor: pointer;
+  transition: width .35s cubic-bezier(.2, 1.2, .4, 1), opacity .25s ease; }
+.fl-dots button.is-on { width: 24px; opacity: 1; }
