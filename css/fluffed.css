@@ -63,10 +63,15 @@ html.fl-cursor-on, html.fl-cursor-on * { cursor: none !important; }
 .fl-cursor[data-kind="read"] .fl-cursor-label { background: var(--fl-navy); color: var(--fl-cream); border-color: var(--fl-cream); }
 .fl-cursor[data-kind="order"] .fl-cursor-dot, .fl-cursor[data-kind="read"] .fl-cursor-dot { transform: translate(-50%, -50%) scale(.6); }
 
-/* grid menu cards: cut-out cakes on the card, hover zoom + tilt like the template's image hover */
+/* grid menu cards: cut-out cakes on the card. Hover (14 Dec, client): the card grows from its bottom edge, so it
+   never reaches the name and price under it, and the cake inside zooms and tilts. Springy in, softer out. */
 img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: border-box; }
-.framer-5UQm5 .framer-xddljf, .framer-xTN7X .framer-xddljf { transition: transform .45s cubic-bezier(.2, 1.2, .4, 1); }
-.framer-5UQm5:hover .framer-xddljf { transform: scale(1.4) rotate(8deg); }
+/* the card's own box clips, so the card rests a touch smaller and grows to fill its box on hover */
+.framer-5UQm5 .framer-xddljf, .framer-xTN7X .framer-xddljf { transform-origin: 50% 100%; transform: scale(.965);
+  transition: transform .35s cubic-bezier(.3, .7, .4, 1); }
+.framer-5UQm5 .framer-xddljf img, .framer-xTN7X .framer-xddljf img { transition: transform .35s cubic-bezier(.3, .7, .4, 1); }
+.framer-5UQm5:hover .framer-xddljf { transform: scale(1); transition: transform .5s cubic-bezier(.2, 1.25, .4, 1); }
+.framer-5UQm5:hover .framer-xddljf img { transform: scale(1.12) rotate(-5deg); transition: transform .55s cubic-bezier(.2, 1.25, .4, 1); }
 [data-order] { cursor: pointer; }
 [data-cats] [data-order] { text-decoration: none; }
 
@@ -179,6 +184,14 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
 .framer-v-136k2ae .framer-1wbif3e, .framer-v-136k2ae .framer-1wbif3e .framer-text {
   --framer-text-color: #2d497c !important; color: #2d497c !important;
 }
+/* menu tabs: the template bakes each tab's fill and label colour into inline styles for its SSR state, so a
+   tab picked by the script kept the old look (blank "fruity", highlight stuck on "cloudcakes"). Drive both from
+   the variant class the script toggles instead. */
+.framer-ufaen.framer-v-136k2ae { background-color: var(--fl-sky) !important; }
+.framer-ufaen.framer-v-dqrllt { background-color: transparent !important; }
+.framer-ufaen { transition: background-color .25s ease; }
+.framer-v-dqrllt .framer-1wbif3e, .framer-v-dqrllt .framer-1wbif3e .framer-text { --framer-text-color: var(--fl-sky) !important; color: var(--fl-sky) !important; }
+.framer-ufaen .framer-1wbif3e .framer-text { transition: color .25s ease; }
 [data-framer-name="Scroll Down"] [style*="background-color"] { background-color: #2d497c !important; }
 .framer-1xkl7xj, .framer-1xkl7xj * { background-image: none !important; -webkit-text-fill-color: #fbf5e8 !important; color: #fbf5e8 !important; }
 /* tablet hero uses the portrait photo, where cream reads better than navy */
@@ -197,3 +210,35 @@ img[data-cutout] { object-fit: contain !important; padding: 8%; box-sizing: bord
 .cloud3d-failed { background: url("../img/cloud-still.webp") 50% 52% / 56% auto no-repeat; }
 @media (max-width: 1439.98px) { .cloud3d-failed { background-size: 44% auto; background-position: 50% 51%; } }
 @media (max-width: 809.98px) { .cloud3d-failed { background-size: 96% auto; } }
+
+/* reviews: two rows that never stop, top slides left, bottom slides right (14 Dec). Each track holds its six
+   cards twice, so moving it by half its length (plus half a gap) lands exactly where it started. */
+.fl-rev { display: flex !important; flex-direction: column !important; gap: 20px !important; width: 100% !important;
+  height: auto !important; overflow: hidden; position: relative !important; }
+.fl-rev-row { overflow: hidden; width: 100%; }
+.fl-rev-track { display: flex; align-items: stretch; gap: 20px; width: max-content; will-change: transform;
+  animation: fl-rev-left 70s linear infinite; }
+.fl-rev-row.is-right .fl-rev-track { animation-name: fl-rev-right; animation-duration: 80s; }
+@keyframes fl-rev-left { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(-50% - 10px), 0, 0); } }
+@keyframes fl-rev-right { from { transform: translate3d(calc(-50% - 10px), 0, 0); } to { transform: translate3d(0, 0, 0); } }
+.fl-rev-card { flex: 0 0 auto; width: clamp(300px, 30vw, 460px); display: flex; }
+.fl-rev-card > .ssr-variant { width: 100%; }
+.fl-rev-card [class*="-container"] { width: 100% !important; height: 100% !important; transform: none !important; }
+@media (max-width: 809.98px) {
+  .fl-rev, .fl-rev-track { gap: 12px !important; }
+  .fl-rev-card { width: 78vw; }
+  @keyframes fl-rev-left { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(-50% - 6px), 0, 0); } }
+  @keyframes fl-rev-right { from { transform: translate3d(calc(-50% - 6px), 0, 0); } to { transform: translate3d(0, 0, 0); } }
+}
+.fl-rev-sec [data-framer-name="Top Section"] { position: relative !important; height: auto !important; min-height: 100vh;
+  padding-bottom: 60px !important; overflow: hidden; }
+.fl-rev-sec [data-framer-name="Top Section"] > .framer-1eencgq { height: auto !important; bottom: 0 !important; }
+.fl-rev-sec .fl-rev { z-index: 2; margin-top: -40px; }
+@media (max-width: 809.98px) { .fl-rev-sec [data-framer-name="Top Section"] { padding-bottom: 32px !important; } .fl-rev-sec .fl-rev { margin-top: 0; } }
+/* every card in a row as tall as the tallest: the quote box takes up the slack */
+.fl-rev-card [data-framer-name="Dark"] { height: 100% !important; }
+.fl-rev-card [data-framer-name="Dark"] > [data-framer-name="Container"] { flex: 1 1 auto !important; }
+@media (max-width: 809.98px) {
+  .fl-rev-card { width: 84vw; }
+  .fl-rev-card .framer-jpj1qa .framer-text { --framer-font-size: 22px !important; font-size: 22px !important; line-height: 1.1 !important; }
+}
