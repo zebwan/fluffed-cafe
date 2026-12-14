@@ -209,6 +209,7 @@
 
   /* ------------------------------------------------------------ framer parallax speed (y = -scrollY * (speed/100 - 1)) */
   function initParallaxSpeed() {
+    if ($('.fl-hc-stage')) return;  // the shop hero places and fades its own text
     var els = $$('[data-framer-name="Description Hero Text"]').map(function (e) { return { el: e, speed: 115 }; });
     onFrame(function () {
       var y = window.scrollY;
@@ -863,6 +864,113 @@
     });
   }
 
+  /* ------------------------------------------------------------ shop hero: whole cakes, folded by scroll (client, 14 Dec, "like Remeco")
+     The panel sticks for one screen of scroll. p 0 -> .3: the side cakes fold behind the middle one; .3 -> .55: it moves
+     to the centre; .6 -> .95: the rest of the cakes come out from behind it and line up; then the menu scrolls in.
+     Every size is in a design space (landscape 1428x900, portrait 363x780) scaled to fit the panel. Cakes never crop. */
+  function initHeroCakes() {
+    var stage = $('.fl-hc-stage'); if (!stage) return;
+    var hero = stage.closest('.fl-hero-pin') || stage.parentElement;
+    var textBox = $('[data-framer-name="Bottom Section Container"]', hero);
+    var mark = $('.fl-hc-mark', stage), line = $('.fl-hc-line', stage);
+    var cakes = {};
+    $$('.fl-hc-cake', stage).forEach(function (im) {
+      cakes[im.getAttribute('data-k')] = { el: im, ar: (+im.getAttribute('width') || 4) / (+im.getAttribute('height') || 3) };
+    });
+    // keyframes per cake: [p, centre x, baseline y, width, opacity]
+    var K = {
+      land: {
+        c: [[0, 1040, 730, 320, 1], [.3, 1040, 730, 340, 1], [.52, 714, 740, 340, 1], [.9, 714, 740, 290, 1]],
+        l: [[0, 830, 730, 250, 1], [.28, 1040, 730, 190, 0], [.58, 714, 740, 170, 0], [.82, 492, 740, 215, 1]],
+        r: [[0, 1250, 730, 260, 1], [.28, 1040, 730, 190, 0], [.58, 714, 740, 170, 0], [.84, 936, 740, 225, 1]],
+        f2: [[0, 714, 740, 120, 0], [.6, 714, 740, 120, 0], [.86, 308, 740, 195, 1]],
+        f3: [[0, 714, 740, 120, 0], [.62, 714, 740, 120, 0], [.88, 1118, 740, 205, 1]],
+        f1: [[0, 714, 740, 130, 0], [.64, 714, 740, 130, 0], [.92, 140, 740, 235, 1]],
+        f4: [[0, 714, 740, 130, 0], [.66, 714, 740, 130, 0], [.94, 1290, 740, 235, 1]],
+        mark: [60, 170, 600], desc: [60, 300, 600, 44, 'left'], line: 255, W: 1428, H: 900
+      },
+      port: {
+        c: [[0, 181, 610, 205, 1], [.3, 181, 610, 215, 1], [.52, 181, 420, 215, 1], [.9, 181, 400, 190, 1]],
+        l: [[0, 76, 610, 145, 1], [.28, 181, 610, 110, 0], [.58, 181, 400, 100, 0], [.82, 72, 560, 128, 1]],
+        r: [[0, 286, 610, 150, 1], [.28, 181, 610, 110, 0], [.58, 181, 400, 100, 0], [.84, 291, 560, 128, 1]],
+        f2: [[0, 181, 400, 80, 0], [.6, 181, 400, 80, 0], [.85, 198, 560, 125, 1]],
+        f3: [[0, 181, 400, 80, 0], [.62, 181, 400, 80, 0], [.87, 198, 700, 125, 1]],
+        f1: [[0, 181, 400, 80, 0], [.64, 181, 400, 80, 0], [.9, 64, 700, 125, 1]],
+        f4: [[0, 181, 400, 80, 0], [.66, 181, 400, 80, 0], [.92, 298, 700, 125, 1]],
+        mark: [31, 70, 300], desc: [21, 140, 320, 25, 'center'], line: 110, W: 363, H: 780
+      }
+    };
+    var ease = function (t) { return t * t * (3 - 2 * t); };
+    function track(fr, p) {
+      if (p <= fr[0][0]) return fr[0];
+      for (var i = 1; i < fr.length; i++) {
+        if (p <= fr[i][0]) {
+          var a = fr[i - 1], b = fr[i], t = ease((p - a[0]) / (b[0] - a[0]));
+          return [p, mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t), mix(a[4], b[4], t)];
+        }
+      }
+      return fr[fr.length - 1];
+    }
+    var L = null, k = 1, ox = 0, oy = 0, pinLen = 1, desc = null, t0 = performance.now(), last = '';
+    function layout() {
+      var r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+      L = r.width / r.height >= 1 ? K.land : K.port;
+      k = Math.min(r.width / L.W, r.height / L.H); ox = (r.width - L.W * k) / 2; oy = (r.height - L.H * k) / 2;
+      pinLen = Math.max(1, hero.offsetHeight - VH());
+      Object.keys(cakes).forEach(function (key) {
+        var c = cakes[key]; c.w0 = Math.round(Math.max.apply(null, L[key].map(function (f) { return f[3]; })) * k);
+        c.el.style.width = c.w0 + 'px'; c.el.style.transformOrigin = '0 0';
+      });
+      var m = L.mark, mw = m[2] * k;
+      mark.style.width = mw + 'px'; mark.style.height = (mw / 6.585) + 'px';
+      mark.style.left = (ox + m[0] * k) + 'px'; mark.style.top = (oy + m[1] * k) + 'px';
+      line.style.top = (oy + L.line * k) + 'px'; line.style.fontSize = Math.round((L === K.port ? 30 : 64) * k) + 'px';
+      // the description moves into the text column (landscape) or under the wordmark (portrait)
+      desc = $$('[data-framer-name="Description Hero Text"]', hero).filter(visible)[0];
+      if (desc && textBox) {
+        textBox.style.transform = '';
+        var d = L.desc, op = (desc.offsetParent || textBox).getBoundingClientRect(), pEl = desc.querySelector('p');
+        desc.style.cssText = 'position:absolute;margin:0;transform:none;left:' + (r.left - op.left + ox + d[0] * k) + 'px;top:' +
+          (r.top - op.top + oy + d[1] * k) + 'px;width:' + (d[2] * k) + 'px;height:auto';
+        if (pEl) {
+          var fs = Math.round(d[3] * k) + 'px';
+          pEl.style.setProperty('--framer-font-size', fs, 'important'); pEl.style.setProperty('font-size', fs, 'important');
+          pEl.style.setProperty('--framer-line-height', '1.15em', 'important'); pEl.style.setProperty('line-height', '1.15', 'important');
+          pEl.style.setProperty('--framer-text-alignment', d[4], 'important'); pEl.style.setProperty('text-align', d[4], 'important');
+        }
+      }
+      last = '';
+    }
+    function render(dt, now) {
+      if (!L) return;
+      var p = clamp(window.scrollY / pinLen, 0, 1);
+      var e = (now - t0) / 1000;  // entry: cakes rise in one after another, the wordmark settles
+      var key = p.toFixed(4) + (e < 2.2 ? '|' + e.toFixed(3) : '');
+      if (key === last) return; last = key;
+      var order = ['l', 'r', 'c'];
+      Object.keys(cakes).forEach(function (name) {
+        var c = cakes[name], f = track(L[name], p), w = f[3] * k, h = w / c.ar;
+        var x = ox + f[1] * k - w / 2, y = oy + f[2] * k - h, o = f[4];
+        var i = order.indexOf(name);
+        if (i >= 0) { var q = clamp((e - .25 - i * .14) / .9, 0, 1), s = 1 - Math.pow(1 - q, 3); y += (1 - s) * 60 * k; o *= s; }
+        c.el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + (w / c.w0).toFixed(4) + ')';
+        c.el.style.opacity = o.toFixed(3);
+      });
+      var tq = clamp((p - .04) / .24, 0, 1), fade = 1 - ease(tq), lift = -50 * ease(tq) * k;
+      var me = clamp(e / .9, 0, 1), ms = 1 - Math.pow(1 - me, 3);
+      mark.style.opacity = (fade * ms).toFixed(3);
+      mark.style.transform = 'translate3d(0,' + (lift + (1 - ms) * 24 * k).toFixed(1) + 'px,0)';
+      if (textBox) { textBox.style.opacity = fade.toFixed(3); textBox.style.transform = 'translate3d(0,' + lift.toFixed(1) + 'px,0)'; textBox.style.pointerEvents = fade < .1 ? 'none' : ''; }
+      var lq = ease(clamp((p - .7) / .2, 0, 1));
+      line.style.opacity = lq.toFixed(3); line.style.transform = 'translate3d(0,' + ((1 - lq) * 30 * k).toFixed(1) + 'px,0)';
+    }
+    layout();
+    window.addEventListener('resize', layout);
+    window.addEventListener('load', layout);
+    if (document.fonts) document.fonts.ready.then(layout);
+    onFrame(render);
+  }
+
   /* ------------------------------------------------------------ boot */
   function boot() {
     document.documentElement.classList.add('fl-js');
@@ -885,6 +993,7 @@
     initHovers();
     initOrderForm();
     initSwipeDots();
+    initHeroCakes();
     if (document.readyState === 'complete') initPhysics(); else window.addEventListener('load', initPhysics);
     requestAnimationFrame(loop);
     // arriving with a #hash (e.g. an order link from another page): wait until the page has its full height,
