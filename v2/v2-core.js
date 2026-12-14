@@ -9,7 +9,7 @@
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  Object.assign(V, { D, $, $$, esc, reduced, ROOT: '../' });
+  Object.assign(V, { D, $, $$, esc, reduced, ROOT: '' });   // every shop page sits at the site root (moved from /v2/ on 14 Dec)
 
   // ---------- icons ----------
   V.icon = {
@@ -365,7 +365,7 @@
   };
 
   // ---------- cart lines (the cart drawer and the order panel on the landing page) ----------
-  V.HOME = './';   // the landing page (v2/index.html), from every v2 page
+  V.HOME = './';   // the homepage, from every shop page
   V.linesHtml = () => `<div class="v-lines">${V.cart.map(l => {
     const c = V.cake(l.slug);
     return `<div class="v-line" data-id="${l.id}"><div class="v-line-in">${V.linePic(l)}<div>

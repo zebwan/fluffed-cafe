@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cake tickets · Fluffed</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2d497c">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="v2/v2.css?v=2">
+<link rel="modulepreload" href="queue/print/ticket.js?v=25">
+<style>
+  .t-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 6px 0 18px; }
+  .t-bar .v-days { flex: 1 1 100%; margin: 0; padding: 2px 0 6px; }
+  .t-sel { height: 48px; padding: 0 40px 0 16px; border: 2px solid var(--navy); border-radius: 8px; background: var(--cream) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232d497c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center/18px no-repeat;
+    -webkit-appearance: none; appearance: none; font: 700 20px/1 var(--display); letter-spacing: 1px; cursor: pointer; }
+  .t-status { margin: 0 0 14px; font: 600 17px/1.3 var(--display); letter-spacing: 1px; color: rgba(27, 44, 77, .8); }
+  .t-list { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; padding-bottom: 60px; }
+  .t-slip { display: flex; flex-direction: column; gap: 10px; width: 300px; animation: t-feed .7s var(--out) both; }
+  .t-slip:nth-child(2) { animation-delay: .08s; } .t-slip:nth-child(3) { animation-delay: .16s; } .t-slip:nth-child(n+4) { animation-delay: .24s; }
+  @keyframes t-feed { from { opacity: 0; transform: translateY(-26px); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+  .t-paper { padding: 12px 10px 18px; background: #fff; border-radius: 4px 4px 0 0; box-shadow: 0 10px 24px rgba(27, 44, 77, .18);
+    -webkit-mask: radial-gradient(7px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100% repeat-x; mask: radial-gradient(7px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100% repeat-x; }
+  .t-paper img { width: 100%; height: auto; image-rendering: pixelated; }
+  .t-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: rgba(27, 44, 77, .85); }
+  .t-meta b { font: 700 17px/1 var(--display); letter-spacing: 1px; }
+  .t-empty { padding: 40px 24px; border-radius: 18px; background: rgba(251, 245, 232, .6); text-align: center; }
+  @media print {
+    @page { size: 80mm auto; margin: 0; }
+    body { background: #fff; }
+    .v-top, .v-hero, .t-bar, .t-status, .t-meta, .t-empty { display: none !important; }
+    .v-wrap { padding: 0; }
+    .t-list { display: block; padding: 0; }
+    .t-slip { width: 72mm; margin: 0 auto; animation: none; break-after: page; page-break-after: always; }
+    .t-slip.is-skip { display: none; }
+    .t-paper { padding: 0; box-shadow: none; -webkit-mask: none; mask: none; }
+  }
+</style>
+</head>
+<body class="v-page">
+<header class="v-top"><div class="v-wrap"><a class="v-logo" href="./" aria-label="Fluffed shop">fluffed</a></div></header>
+<main class="v-wrap">
+  <section class="v-hero" style="padding-bottom:6px">
+    <h1 class="v-h" style="font-size:clamp(44px,7vw,72px)">cake tickets</h1>
+    <p>Every cake ordered on the website, one ticket each, for the branch and day you pick. Print them on the kitchen printer (80 mm paper).</p>
+  </section>
+  <div class="t-bar">
+    <select class="t-sel" id="branch" aria-label="Branch"></select>
+    <button type="button" class="v-btn" id="print">print all</button>
+    <button type="button" class="v-btn is-ghost" id="sample" hidden>show sample tickets</button>
+    <div class="v-days" id="days"></div>
+  </div>
+  <p class="t-status" id="status">Getting the tickets ready…</p>
+  <div class="t-list" id="list"></div>
+</main>
+<script src="v2/v2-data.js?v=2"></script>
+<script src="v2/v2-core.js?v=2"></script>
+<script type="module" src="v2/v2-tickets.js?v=2"></script>
+</body>
+</html>

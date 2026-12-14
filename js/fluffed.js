@@ -630,7 +630,8 @@
   // every order CTA (cake cards, "order now", menu rows) goes straight to the form with that cake picked
   function goOrder(slug, sz) {
     // v2 (online shop): the cake opens in the shop's cake sheet instead
-    if (F.shop) { if (window.FV && window.FV.openCake) window.FV.openCake(slug, sz); return; }
+    // the shop lives on the homepage; from any other page, go there with this cake open
+    if (F.shop) { if (window.FV && window.FV.openCake) window.FV.openCake(slug, sz); else location.href = homeUrl() + '#cake=' + slug; return; }
     if (forms().length) {
       pick(slug, sz);
       scrollToHash('#location');
@@ -688,9 +689,13 @@
       chips.push(chip);
     });
   }
+  // pages without the shop code (journal, legal) still show how many cakes wait in the cart
+  function storedCartCount() {
+    try { return (JSON.parse(localStorage.getItem('fl2-cart')) || []).reduce(function (a, l) { return a + (l.qty || 0); }, 0); } catch (e) { return 0; }
+  }
   function renderChips() {
     var f = liveForm(), n = f && CAKES[vals(f).cake] && !f.classList.contains('fl-sent') ? 1 : 0;
-    if (F.shop) n = window.FV ? window.FV.cartCount() : 0;
+    if (F.shop) n = window.FV ? window.FV.cartCount() : storedCartCount();
     chips.forEach(function (c) { c.querySelector('b').textContent = n; c.classList.toggle('is-on', n > 0); });
   }
   if (F.shop) document.addEventListener('v:cart', function () { renderChips(); });

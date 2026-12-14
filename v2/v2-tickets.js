@@ -32,7 +32,7 @@ $('#print').addEventListener('click', printAll);
 let libP = null;
 function lib() {
   libP = libP || Promise.all([import(`https://esm.sh/satori@${T.SATORI}`), import(`https://esm.sh/@resvg/resvg-wasm@${T.RESVG}`)])
-    .then(async ([s, r]) => { await r.initWasm(fetch(`https://unpkg.com/@resvg/resvg-wasm@${T.RESVG}/index_bg.wasm`)); return { satori: s.default, Resvg: r.Resvg, base: new URL('../queue/print/', location.href) }; })
+    .then(async ([s, r]) => { await r.initWasm(fetch(`https://unpkg.com/@resvg/resvg-wasm@${T.RESVG}/index_bg.wasm`)); return { satori: s.default, Resvg: r.Resvg, base: new URL('../queue/print/', import.meta.url) }; })
     .catch(e => { libP = null; throw e; });
   return libP;
 }
